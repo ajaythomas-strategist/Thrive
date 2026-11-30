@@ -1,0 +1,21 @@
+name: THRIVE Production Health Monitor
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check THRIVE Production /api/health
+        run: |
+          set -euo pipefail
+          STATUS=$(curl -sS -w "\n%{http_code}" "https://thrive-sand.vercel.app/api/health")
+          BODY=$(echo "$STATUS" | head -n 1)
+          CODE=$(echo "$STATUS" | tail -n 1)
+          echo "HTTP $CODE: $BODY"
+          test "$CODE" = "200"
+          echo "$BODY" | grep -q '"status":"ok"'
+          echo "$BODY" | grep -q '"supabaseConfigured":true'
