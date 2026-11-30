@@ -1,0 +1,21 @@
+# Minimal Supabase CLI Configuration for THRIVE Local Development
+# Independent Central Database (ZERO dependency on UCT)
+
+project_id = "thrive-central-local"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["thrive", "shared"]
+extra_search_path = ["thrive", "shared", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+enable_signup = false
