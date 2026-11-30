@@ -34,5 +34,12 @@ export async function GET(request: Request) {
       ? `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent("https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly")}&access_type=offline&state=${state}`
       : `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent("offline_access Mail.Read Mail.Send")}&state=${state}`;
 
-  return NextResponse.json({ authUrl, state });
+  const response = NextResponse.json({ authUrl, state });
+  response.cookies.set("thrive_oauth_state", state, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 600,
+  });
+  return response;
 }
