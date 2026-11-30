@@ -38,8 +38,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-50 to-cyan-50 px-4">
+      <div className="w-full max-w-md rounded-2xl border border-indigo-100/80 bg-white/95 p-8 shadow-xl shadow-indigo-950/5 backdrop-blur">
         <div className="mb-6 flex flex-col items-center text-center">
           <ThriveLogoPlaceholder />
           <p className="mt-2 text-xs font-medium text-slate-500">

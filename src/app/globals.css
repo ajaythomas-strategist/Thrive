@@ -1,18 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --thrive-bg: #f8fafc;
+  --thrive-bg: #f4f7fb;
   --thrive-surface: #ffffff;
   --thrive-ink: #0f172a;
   --thrive-muted: #475569;
   --thrive-border: #e2e8f0;
-  --thrive-primary: #1e3a8a;
-  --thrive-primary-hover: #1e40af;
-  --thrive-accent: #0f766e;
+  --thrive-primary: #3730a3;
+  --thrive-primary-hover: #312e81;
+  --thrive-accent: #059669;
 }
 
 body {
-  background-color: var(--thrive-bg);
+  background: radial-gradient(circle at top left, #eef2ff 0%, #f4f7fb 45%, #ecfeff 100%);
   color: var(--thrive-ink);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
 }

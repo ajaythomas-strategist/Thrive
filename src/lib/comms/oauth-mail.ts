@@ -3,6 +3,7 @@ export interface OutboundEmailPayload {
   toEmail: string;
   subject: string;
   bodyText: string;
+  bodyHtml?: string;
 }
 
 export interface ProviderSendResult {
@@ -87,14 +88,18 @@ export async function sendGmailMessage(
   accessToken: string,
   payload: OutboundEmailPayload
 ): Promise<ProviderSendResult> {
+  const contentType = payload.bodyHtml
+    ? "Content-Type: text/html; charset=UTF-8"
+    : "Content-Type: text/plain; charset=UTF-8";
+  const bodyContent = payload.bodyHtml ?? payload.bodyText;
   const rawMime = [
     `From: ${payload.fromEmail}`,
     `To: ${payload.toEmail}`,
     `Subject: ${payload.subject.replace(/[\r\n]+/g, " ")}`,
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
+    contentType,
     "",
-    payload.bodyText,
+    bodyContent,
   ].join("\r\n");
 
   const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
@@ -134,7 +139,9 @@ export async function sendOutlookMessage(
     body: JSON.stringify({
       message: {
         subject: payload.subject.replace(/[\r\n]+/g, " "),
-        body: { contentType: "Text", content: payload.bodyText },
+        body: payload.bodyHtml
+          ? { contentType: "HTML", content: payload.bodyHtml }
+          : { contentType: "Text", content: payload.bodyText },
         toRecipients: [{ emailAddress: { address: payload.toEmail } }],
       },
       saveToSentItems: true,

@@ -36,27 +36,28 @@ interface NavItem {
   href: string;
   module: ThriveModule;
   icon: React.ComponentType<{ className?: string }>;
+  iconColor: string;
   badge?: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: "Dashboard", href: "/dashboard", module: "dashboard", icon: LayoutDashboard },
-  { label: "Organisations", href: "/crm/organisations", module: "crm", icon: Building2 },
-  { label: "Contacts", href: "/crm/contacts", module: "crm", icon: Users },
-  { label: "Leads", href: "/leads", module: "leads", icon: Target },
-  { label: "Sales Pipeline", href: "/pipeline", module: "sales_pipeline", icon: Briefcase },
-  { label: "Follow-ups", href: "/activities", module: "sales_pipeline", icon: CalendarCheck },
-  { label: "Training BD", href: "/training-bd", module: "training_bd", icon: GraduationCap },
-  { label: "Project BD", href: "/project-bd", module: "project_bd", icon: Wrench },
-  { label: "Campaigns", href: "/campaigns", module: "marketing", icon: Megaphone },
-  { label: "Email Designer", href: "/email-designer", module: "marketing", icon: Palette },
-  { label: "Poster Studio", href: "/creatives", module: "marketing", icon: ImageIcon },
-  { label: "Landing Pages", href: "/landing-pages", module: "marketing", icon: Globe },
-  { label: "Social & Ads", href: "/social-ads", module: "marketing", icon: Share2 },
-  { label: "Unified Inbox", href: "/inbox", module: "email_mailbox", icon: Mail },
-  { label: "Analytics", href: "/analytics", module: "reports", icon: BarChart3 },
-  { label: "Integrations", href: "/settings/integrations", module: "dashboard", icon: Plug },
-  { label: "User & Role Admin", href: "/admin/users", module: "user_management", icon: ShieldCheck },
+  { label: "Dashboard", href: "/dashboard", module: "dashboard", icon: LayoutDashboard, iconColor: "text-indigo-600" },
+  { label: "Organisations", href: "/crm/organisations", module: "crm", icon: Building2, iconColor: "text-emerald-600" },
+  { label: "Contacts", href: "/crm/contacts", module: "crm", icon: Users, iconColor: "text-teal-600" },
+  { label: "Leads", href: "/leads", module: "leads", icon: Target, iconColor: "text-sky-600" },
+  { label: "Sales Pipeline", href: "/pipeline", module: "sales_pipeline", icon: Briefcase, iconColor: "text-blue-600" },
+  { label: "Follow-ups", href: "/activities", module: "sales_pipeline", icon: CalendarCheck, iconColor: "text-amber-600" },
+  { label: "Training BD", href: "/training-bd", module: "training_bd", icon: GraduationCap, iconColor: "text-orange-600" },
+  { label: "Project BD", href: "/project-bd", module: "project_bd", icon: Wrench, iconColor: "text-cyan-600" },
+  { label: "Campaigns", href: "/campaigns", module: "marketing", icon: Megaphone, iconColor: "text-violet-600" },
+  { label: "Email Designer", href: "/email-designer", module: "marketing", icon: Palette, iconColor: "text-fuchsia-600" },
+  { label: "Poster Studio", href: "/creatives", module: "marketing", icon: ImageIcon, iconColor: "text-pink-600" },
+  { label: "Landing Pages", href: "/landing-pages", module: "marketing", icon: Globe, iconColor: "text-purple-600" },
+  { label: "Social & Ads", href: "/social-ads", module: "marketing", icon: Share2, iconColor: "text-indigo-500" },
+  { label: "Unified Inbox", href: "/inbox", module: "email_mailbox", icon: Mail, iconColor: "text-sky-500" },
+  { label: "Analytics", href: "/analytics", module: "reports", icon: BarChart3, iconColor: "text-emerald-500" },
+  { label: "Integrations", href: "/settings/integrations", module: "dashboard", icon: Plug, iconColor: "text-slate-600" },
+  { label: "User & Role Admin", href: "/admin/users", module: "user_management", icon: ShieldCheck, iconColor: "text-rose-600" },
 ];
 
 export function AppShell({
@@ -79,10 +80,10 @@ export function AppShell({
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen text-slate-900">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
-        <div className="flex h-16 items-center border-b border-slate-200 px-5">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white/90 backdrop-blur md:flex">
+        <div className="flex h-16 items-center border-b border-slate-200/80 px-5">
           <ThriveLogoPlaceholder />
         </div>
         <nav className="flex-1 space-y-1 p-3" aria-label="Main Navigation">
@@ -93,14 +94,14 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${
+                className={`flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition ${
                   active
-                    ? "bg-blue-50 text-blue-900"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-sm shadow-indigo-500/20"
+                    : "text-slate-600 hover:bg-indigo-50/60 hover:text-slate-900"
                 }`}
               >
                 <span className="flex items-center gap-2.5">
-                  <Icon className="h-4 w-4" />
+                  <Icon className={`h-4 w-4 ${active ? "text-white" : item.iconColor}`} />
                   {item.label}
                 </span>
                 {item.badge ? (

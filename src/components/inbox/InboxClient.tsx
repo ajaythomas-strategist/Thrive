@@ -11,6 +11,12 @@ interface InboxMessageRow {
   subject: string;
   body_text: string;
   created_at: string;
+  tracking?: {
+    opened_at: string | null;
+    open_count: number;
+    click_count: number;
+    last_opened_at: string | null;
+  } | null;
 }
 
 export function InboxClient() {
@@ -115,10 +121,33 @@ export function InboxClient() {
       ) : (
         <div className="space-y-2">
           {messages.map((m) => (
-            <div key={m.id} className="rounded-xl border border-slate-200 bg-white p-4 text-xs">
-              <div className="flex justify-between">
+            <div key={m.id} className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs shadow-sm transition hover:border-indigo-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900">{m.subject}</span>
-                <span className="uppercase text-[10px] text-slate-500">{m.direction}</span>
+                <div className="flex items-center gap-1.5">
+                  {m.direction === "outbound" && m.tracking ? (
+                    m.tracking.open_count > 0 ? (
+                      <span
+                        className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200"
+                        title={m.tracking.last_opened_at ? `Last opened ${m.tracking.last_opened_at}` : "Opened"}
+                      >
+                        ✓ Read · {m.tracking.open_count}×
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-amber-200">
+                        Sent · Unopened
+                      </span>
+                    )
+                  ) : null}
+                  {m.tracking && m.tracking.click_count > 0 ? (
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
+                      Clicked · {m.tracking.click_count}×
+                    </span>
+                  ) : null}
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium uppercase text-slate-600">
+                    {m.direction}
+                  </span>
+                </div>
               </div>
               <p className="mt-1 text-slate-500">
                 From: {m.from_email} → To: {m.to_email}

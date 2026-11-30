@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeApiRequest, recordAuditEvent } from "@/lib/auth/session";
@@ -6,6 +7,8 @@ import {
   isRecipientEligibleForPromotionalEmail,
   type CampaignRecipientEligibilityInput,
 } from "@/lib/comms/email-limits";
+import { injectTrackingPixelHtml } from "@/lib/comms/tracking";
+import { getPublicEnv } from "@/lib/env";
 import { createServerSupabaseClient, createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 
 const BATCH_SIZE = 25;
@@ -204,11 +207,19 @@ export async function POST(request: Request) {
         continue;
       }
 
+      const trackingId = randomUUID();
+      const trackedHtml = injectTrackingPixelHtml(
+        String(template.compiled_html),
+        getPublicEnv().NEXT_PUBLIC_APP_URL,
+        trackingId,
+        false
+      );
+
       const sendResult = await sendViaApprovedBulkProvider({
         from: bulkFrom,
         to: email,
         subject: `${campaign.name}`,
-        html: template.compiled_html,
+        html: trackedHtml,
       });
 
       if (sendResult.ok) {
@@ -226,6 +237,14 @@ export async function POST(request: Request) {
           },
           { onConflict: "idempotency_key" }
         );
+        await admin.from("email_tracking").insert({
+          tracking_id: trackingId,
+          source_type: "campaign",
+          source_id: campaign.id,
+          recipient_email: email,
+          subject: `${campaign.name}`,
+          owner_id: auth.user.id,
+        });
         outcomes.push({ contactId: contact.id, email, status: "sent" });
       } else {
         await admin.from("campaign_email_sends").upsert(

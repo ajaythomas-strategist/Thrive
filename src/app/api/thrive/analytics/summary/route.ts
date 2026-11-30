@@ -78,7 +78,7 @@ export async function GET(request: Request) {
   let oppQuery = supabase
     .from("opportunities")
     .select(
-      "id, business_division, stage, probability_pct, estimated_deal_value, final_deal_value, actual_close_date, expected_close_date"
+      "id, business_division, stage, probability_pct, estimated_deal_value, final_deal_value, actual_close_date, expected_closing_date"
     )
     .limit(500);
 
@@ -91,7 +91,7 @@ export async function GET(request: Request) {
   const mappedOpps = (opps ?? [])
     .filter((o: Record<string, unknown>) => {
       if (!fyRange) return true;
-      const refDate = (o.actual_close_date ?? o.expected_close_date) as string | null;
+      const refDate = (o.actual_close_date ?? o.expected_closing_date) as string | null;
       if (!refDate) return true;
       return refDate >= fyRange.startDate && refDate <= fyRange.endDate;
     })

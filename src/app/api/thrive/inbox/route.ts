@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeApiRequest, recordAuditEvent } from "@/lib/auth/session";
@@ -8,7 +9,9 @@ import {
   sendGmailMessage,
   sendOutlookMessage,
 } from "@/lib/comms/oauth-mail";
+import { injectTrackingPixelHtml } from "@/lib/comms/tracking";
 import { getMockStore, newUuid } from "@/lib/data/mock-repo";
+import { getPublicEnv } from "@/lib/env";
 import { decryptOAuthToken, encryptOAuthToken } from "@/lib/security/crypto";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -44,6 +47,29 @@ export async function GET() {
 
   if (error) return NextResponse.json({ error: "Failed to load mailbox." }, { status: 500 });
 
+  const msgIds = (data ?? []).map((m: Record<string, unknown>) => String(m.id));
+  const trackingMap = new Map<
+    string,
+    { opened_at: string | null; open_count: number; click_count: number; last_opened_at: string | null }
+  >();
+
+  if (msgIds.length > 0) {
+    const { data: trackRows } = await supabase
+      .from("email_tracking")
+      .select("source_id, opened_at, open_count, click_count, last_opened_at")
+      .eq("source_type", "inbox")
+      .in("source_id", msgIds);
+
+    for (const row of trackRows ?? []) {
+      trackingMap.set(String(row.source_id), {
+        opened_at: (row.opened_at as string | null) ?? null,
+        open_count: Number(row.open_count ?? 0),
+        click_count: Number(row.click_count ?? 0),
+        last_opened_at: (row.last_opened_at as string | null) ?? null,
+      });
+    }
+  }
+
   const mapped = (data ?? []).map((m: Record<string, unknown>) => ({
     id: String(m.id),
     direction: m.folder === "sent" ? "outbound" : "inbound",
@@ -52,6 +78,7 @@ export async function GET() {
     subject: String(m.subject ?? "(No subject)"),
     body_text: String(m.snippet ?? ""),
     created_at: String(m.sent_at ?? new Date().toISOString()),
+    tracking: trackingMap.get(String(m.id)) ?? null,
   }));
 
   return NextResponse.json({ data: mapped, suppressionList: [] });
@@ -207,6 +234,10 @@ export async function POST(request: Request) {
       .eq("owner_user_id", auth.user.id);
   }
 
+  const trackingId = randomUUID();
+  const appUrl = getPublicEnv().NEXT_PUBLIC_APP_URL;
+  const trackedHtml = injectTrackingPixelHtml(parsed.data.bodyText, appUrl, trackingId, true);
+
   const sendResult =
     account.provider === "gmail"
       ? await sendGmailMessage(accessToken, {
@@ -214,12 +245,14 @@ export async function POST(request: Request) {
           toEmail: normalizedTo,
           subject: parsed.data.subject,
           bodyText: parsed.data.bodyText,
+          bodyHtml: trackedHtml,
         })
       : await sendOutlookMessage(accessToken, {
           fromEmail: account.email_address,
           toEmail: normalizedTo,
           subject: parsed.data.subject,
           bodyText: parsed.data.bodyText,
+          bodyHtml: trackedHtml,
         });
 
   if (!sendResult.ok) {
@@ -267,6 +300,19 @@ export async function POST(request: Request) {
       },
       { status: 500 }
     );
+  }
+
+  try {
+    await supabase.from("email_tracking").insert({
+      tracking_id: trackingId,
+      source_type: "inbox",
+      source_id: savedMsg.id,
+      recipient_email: normalizedTo,
+      subject: parsed.data.subject,
+      owner_id: auth.user.id,
+    });
+  } catch {
+    // Tracking telemetry is non-blocking after provider delivery succeeds
   }
 
   await supabase
