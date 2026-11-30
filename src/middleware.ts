@@ -10,6 +10,8 @@ const PUBLIC_PATHS = [
   "/access-denied",
   "/tg",
   "/api/health",
+  "/api/auth/login",
+  "/api/auth/logout",
   "/api/tg/auth/verify",
   "/api/public/",
   "/api/webhooks/telegram",
