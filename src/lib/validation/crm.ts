@@ -26,6 +26,22 @@ export const createContactSchema = z
   .object({
     fullName: z.string().trim().min(2).max(150),
     organisationId: z.string().uuid().optional(),
+    organisationName: z.string().trim().min(2).max(200).optional(),
+    orgType: z
+      .enum([
+        "College",
+        "University",
+        "Educational Institution",
+        "School / Training Institution",
+        "Corporate Company",
+        "Government Organisation",
+        "NGO / Non-Profit",
+        "Individual Business Prospect",
+        "Other",
+      ])
+      .optional(),
+    city: z.string().trim().max(100).optional(),
+    state: z.string().trim().max(100).optional(),
     departmentId: z.string().uuid().optional(),
     designation: z.string().trim().max(120).optional(),
     officialEmail: z.string().trim().email().optional().or(z.literal("")),

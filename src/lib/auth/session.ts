@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getServerSecretKey, isSupabaseConfigured } from "@/lib/env";
@@ -46,7 +47,7 @@ export async function recordAuditEvent(event: AuditEventInput): Promise<void> {
  * Resolves the authenticated & active THRIVE user from Supabase Auth + thrive.users.
  * Immediately rejects deactivated, suspended, or uninvited users.
  */
-export async function getActiveThriveUser(): Promise<ThriveUserContext | null> {
+export const getActiveThriveUser = cache(async (): Promise<ThriveUserContext | null> => {
   if (isE2ETestAuthEnabled()) {
     const cookieStore = await cookies();
     const token = cookieStore.get(E2E_COOKIE_NAME)?.value;
@@ -71,21 +72,22 @@ export async function getActiveThriveUser(): Promise<ThriveUserContext | null> {
     return null;
   }
 
-  const { data: thriveUser } = await supabase
-    .from("users")
-    .select("id, email, full_name, status, division, team_id")
-    .eq("id", user.id)
-    .single();
+  const [{ data: thriveUser }, { data: roleRows }] = await Promise.all([
+    supabase
+      .from("users")
+      .select("id, email, full_name, status, division, team_id")
+      .eq("id", user.id)
+      .single(),
+    supabase
+      .from("user_roles")
+      .select("roles(code)")
+      .eq("user_id", user.id)
+      .limit(1),
+  ]);
 
   if (!thriveUser || thriveUser.status !== "active") {
     return null;
   }
-
-  const { data: roleRows } = await supabase
-    .from("user_roles")
-    .select("roles(code)")
-    .eq("user_id", user.id)
-    .limit(1);
 
   const firstRole = Array.isArray(roleRows) && roleRows[0]
     ? (roleRows[0] as unknown as { roles: { code: ThriveUserContext["role"] } | null }).roles?.code
@@ -104,7 +106,7 @@ export async function getActiveThriveUser(): Promise<ThriveUserContext | null> {
     status: thriveUser.status,
     teamId: thriveUser.team_id,
   };
-}
+});
 
 export async function authorizeApiRequest(
   module: ThriveModule,

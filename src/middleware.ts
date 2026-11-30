@@ -25,7 +25,8 @@ export async function middleware(request: NextRequest) {
   if (
     PUBLIC_PATHS.some((p) => pathname.startsWith(p)) ||
     pathname.startsWith("/_next") ||
-    pathname === "/favicon.ico"
+    pathname === "/favicon.ico" ||
+    (!isE2ETestAuthEnabled() && pathname.startsWith("/api/thrive/"))
   ) {
     return NextResponse.next();
   }

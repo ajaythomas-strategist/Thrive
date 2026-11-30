@@ -26,14 +26,27 @@ export async function GET(request: Request) {
 
   if (isE2ETestAuthEnabled()) {
     const store = getMockStore();
-    const filtered = store.contacts.filter((c) => {
+    const orgMap = new Map(store.organisations.map((o) => [o.id, o]));
+    const enriched = store.contacts.map((c) => {
+      const org = c.organisation_id ? orgMap.get(c.organisation_id) : undefined;
+      return {
+        ...c,
+        organisation_name: org?.name ?? null,
+        organisation_type: org?.org_type ?? null,
+        city: org?.city ?? null,
+        state: org?.state ?? null,
+      };
+    });
+    const filtered = enriched.filter((c) => {
       if (!canAccessRecord(auth.user, { module: "crm", action: "view", recordOwnerId: c.owner_id })) {
         return false;
       }
       if (
         q &&
         !c.full_name.toLowerCase().includes(q) &&
-        !(c.official_email ?? "").toLowerCase().includes(q)
+        !(c.official_email ?? "").toLowerCase().includes(q) &&
+        !(c.organisation_name ?? "").toLowerCase().includes(q) &&
+        !(c.city ?? "").toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -52,18 +65,34 @@ export async function GET(request: Request) {
   let query = supabase
     .from("contacts")
     .select(
-      "id, full_name, designation, official_email, mobile_number, whatsapp_number, lifecycle_status, organisation_id, owner_id, created_at",
+      "id, full_name, designation, official_email, mobile_number, whatsapp_number, lifecycle_status, organisation_id, owner_id, created_at, organisations(id, name, org_type, city, state)",
       { count: "exact" }
     )
     .order("created_at", { ascending: false });
 
-  if (q) query = query.ilike("full_name", `%${q}%`);
+  if (q) {
+    const safeQ = q.replace(/[%_,]/g, "");
+    query = query.or(`full_name.ilike.%${safeQ}%,official_email.ilike.%${safeQ}%`);
+  }
   const { data, error, count } = await query.range(from, from + pageSize - 1);
 
   if (error) {
     return NextResponse.json({ error: "Failed to load contacts." }, { status: 500 });
   }
-  return NextResponse.json({ data: data ?? [], meta: { page, pageSize, total: count ?? 0 } });
+  const mapped = (data ?? []).map((row: Record<string, unknown>) => {
+    const org = (Array.isArray(row.organisations) ? row.organisations[0] : row.organisations) as
+      | { name?: string; org_type?: string; city?: string | null; state?: string | null }
+      | null
+      | undefined;
+    return {
+      ...row,
+      organisation_name: org?.name ?? null,
+      organisation_type: org?.org_type ?? null,
+      city: org?.city ?? null,
+      state: org?.state ?? null,
+    };
+  });
+  return NextResponse.json({ data: mapped, meta: { page, pageSize, total: count ?? 0 } });
 }
 
 export async function POST(request: Request) {
@@ -84,11 +113,38 @@ export async function POST(request: Request) {
     if (dup.status === "exact_block") {
       return NextResponse.json({ error: dup.reason, matchedId: dup.matchedId }, { status: 409 });
     }
+    let resolvedOrgId = parsed.data.organisationId ?? null;
+    if (!resolvedOrgId && parsed.data.organisationName) {
+      const existingOrg = store.organisations.find(
+        (o) => o.name.toLowerCase() === parsed.data.organisationName!.toLowerCase()
+      );
+      if (existingOrg) {
+        resolvedOrgId = existingOrg.id;
+      } else {
+        resolvedOrgId = newUuid();
+        store.organisations.unshift({
+          id: resolvedOrgId,
+          name: parsed.data.organisationName,
+          org_type: parsed.data.orgType ?? "College",
+          industry: null,
+          website: null,
+          official_email: null,
+          phone: null,
+          city: parsed.data.city ?? null,
+          state: parsed.data.state ?? null,
+          normalised_domain: null,
+          lifecycle_status: "Prospect",
+          division_scope: "General",
+          owner_id: auth.user.id,
+          created_at: new Date().toISOString(),
+        });
+      }
+    }
     const id = newUuid();
     store.contacts.unshift({
       id,
       full_name: parsed.data.fullName,
-      organisation_id: parsed.data.organisationId ?? null,
+      organisation_id: resolvedOrgId,
       department_id: parsed.data.departmentId ?? null,
       designation: parsed.data.designation ?? null,
       official_email: parsed.data.officialEmail ? normaliseEmail(parsed.data.officialEmail) : null,
@@ -129,11 +185,42 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: dup.reason, matchedId: dup.matchedId }, { status: 409 });
   }
 
+  let resolvedOrgId = parsed.data.organisationId ?? null;
+  if (!resolvedOrgId && parsed.data.organisationName) {
+    const { data: existingOrg } = await supabase
+      .from("organisations")
+      .select("id")
+      .ilike("name", parsed.data.organisationName)
+      .limit(1)
+      .maybeSingle();
+
+    if (existingOrg?.id) {
+      resolvedOrgId = existingOrg.id;
+    } else {
+      const { data: createdOrg } = await supabase
+        .from("organisations")
+        .insert({
+          name: parsed.data.organisationName,
+          org_type: parsed.data.orgType ?? "College",
+          city: parsed.data.city || null,
+          state: parsed.data.state || null,
+          division_scope: "General",
+          owner_id: auth.user.id,
+          created_by: auth.user.id,
+        })
+        .select("id")
+        .single();
+      if (createdOrg?.id) {
+        resolvedOrgId = createdOrg.id;
+      }
+    }
+  }
+
   const { data, error } = await supabase
     .from("contacts")
     .insert({
       full_name: parsed.data.fullName,
-      organisation_id: parsed.data.organisationId ?? null,
+      organisation_id: resolvedOrgId,
       department_id: parsed.data.departmentId ?? null,
       designation: parsed.data.designation ?? null,
       official_email: parsed.data.officialEmail ? normaliseEmail(parsed.data.officialEmail) : null,
