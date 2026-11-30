@@ -12,7 +12,7 @@ const saveCreativeSchema = z.object({
   category: z.string().trim().min(2).max(80).default("General"),
   widthPx: z.number().int().min(100).max(4000).default(1080),
   heightPx: z.number().int().min(100).max(4000).default(1080),
-  canvasJson: z.record(z.unknown()),
+  canvasJson: z.record(z.string(), z.unknown()),
 });
 
 export async function GET() {
