@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSecretKey, isSupabaseConfigured } from "@/lib/env";
+import { escapeHtml } from "@/lib/security/escape-html";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 
 const SLUG_REGEX = /^[a-z0-9-]{2,100}$/;
@@ -42,7 +43,9 @@ export async function GET(
     return NextResponse.json({ error: "Published snapshot missing." }, { status: 404 });
   }
 
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${page.title}</title><style>${version.css_source ?? ""}</style></head><body>${version.html_source}</body></html>`;
+  const safeTitle = escapeHtml(String(page.title ?? "THRIVE Landing Page"));
+  const safeCss = String(version.css_source ?? "").replace(/<\/style/gi, "<\\/style");
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${safeTitle}</title><style>${safeCss}</style></head><body>${version.html_source}</body></html>`;
   return new NextResponse(html, {
     status: 200,
     headers: {
