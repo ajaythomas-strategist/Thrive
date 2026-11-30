@@ -10,6 +10,7 @@ const PUBLIC_PATHS = [
   "/access-denied",
   "/tg",
   "/api/health",
+  "/kvj-logo.png",
   "/api/auth/login",
   "/api/auth/logout",
   "/api/tg/auth/verify",
