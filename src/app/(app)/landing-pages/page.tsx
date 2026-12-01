@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
-import { LandingBuilderClient } from "@/components/landing/LandingBuilderClient";
+import { LandingBuilderLoader } from "@/components/landing/LandingBuilderLoader";
 import { getActiveThriveUser } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/rbac/matrix";
 
@@ -18,7 +18,7 @@ export default async function LandingPagesPage() {
             CodeMirror 6 HTML/CSS/JS • Isolated Sandbox Preview • Public publishing requires isolated origin &amp; owner approval
           </p>
         </div>
-        <LandingBuilderClient />
+        <LandingBuilderLoader />
       </div>
     </AppShell>
   );

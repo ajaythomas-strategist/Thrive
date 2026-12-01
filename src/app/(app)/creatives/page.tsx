@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
-import { PosterStudioClient } from "@/components/studio/PosterStudioClient";
+import { PosterStudioLoader } from "@/components/studio/PosterStudioLoader";
 import { getActiveThriveUser } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/rbac/matrix";
 
@@ -18,7 +18,7 @@ export default async function CreativesPage() {
             Fabric.js Editable Canvas • 5 MB poster asset cap • PNG &amp; JPG export • Zero paid AI/Canva APIs
           </p>
         </div>
-        <PosterStudioClient />
+        <PosterStudioLoader />
       </div>
     </AppShell>
   );

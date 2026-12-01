@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateCards";
 import { buildWhatsAppClickToChatUrl } from "@/lib/comms/whatsapp";
+import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 
 interface ContactRow {
   id: string;
@@ -32,6 +33,7 @@ export function ContactsClient() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
+  const debouncedQ = useDebouncedValue(q, 250);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -46,6 +48,20 @@ export function ContactsClient() {
   const [stateName, setStateName] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    void (async () => {
+      try {
+        const orgsRes = await fetch("/api/thrive/organisations?pageSize=50");
+        if (orgsRes.ok) {
+          const orgsJson = (await orgsRes.json()) as { data?: OrgOption[] };
+          setOrgs(orgsJson.data ?? []);
+        }
+      } catch {
+        // Non-blocking autocomplete load
+      }
+    })();
+  }, []);
+
   const loadContacts = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -53,12 +69,9 @@ export function ContactsClient() {
       const params = new URLSearchParams({
         page: String(page),
         pageSize: "10",
-        ...(q ? { q } : {}),
+        ...(debouncedQ ? { q: debouncedQ } : {}),
       });
-      const [contactsRes, orgsRes] = await Promise.all([
-        fetch(`/api/thrive/contacts?${params.toString()}`),
-        fetch("/api/thrive/organisations?pageSize=50"),
-      ]);
+      const contactsRes = await fetch(`/api/thrive/contacts?${params.toString()}`);
       const json = (await contactsRes.json()) as {
         data?: ContactRow[];
         meta?: { total: number };
@@ -70,16 +83,12 @@ export function ContactsClient() {
       }
       setRows(json.data ?? []);
       setTotal(json.meta?.total ?? 0);
-      if (orgsRes.ok) {
-        const orgsJson = (await orgsRes.json()) as { data?: OrgOption[] };
-        setOrgs(orgsJson.data ?? []);
-      }
     } catch {
       setError("Network error while loading contacts.");
     } finally {
       setLoading(false);
     }
-  }, [page, q]);
+  }, [page, debouncedQ]);
 
   useEffect(() => {
     void loadContacts();
