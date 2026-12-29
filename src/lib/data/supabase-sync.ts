@@ -234,10 +234,59 @@ export function sbUpsertRow<T extends { id: string }>(table: JsonbTable, row: T)
   sbUpsertRows(table, [row]);
 }
 
-export function sbDeleteRow(table: JsonbTable, id: string) {
+export function sbDeleteRows(table: JsonbTable, ids: string[]) {
+  if (ids.length === 0) return Promise.resolve();
   const sb = createClient();
-  if (!sb) return;
-  void sb.from(table).delete().eq("id", id);
+  if (!sb) return Promise.resolve();
+  return sb.from(table).delete().in("id", ids);
+}
+
+export function sbDeleteRow(table: JsonbTable, id: string) {
+  void sbDeleteRows(table, [id]);
+}
+
+export async function sbClearTables(
+  data: ThriveStoreData,
+  tables: [keyof ThriveStoreData, JsonbTable][],
+  includeMasters: boolean
+): Promise<{ ok: boolean; error?: string }> {
+  const sb = createClient();
+  if (!sb) return { ok: true };
+
+  const jobs: PromiseLike<{ error: { message: string } | null }>[] = [];
+
+  for (const [key, table] of tables) {
+    const rows = (data[key] as unknown as { id: string }[]) ?? [];
+    if (rows.length > 0) {
+      jobs.push(sb.from(table).delete().in("id", rows.map((r) => r.id)));
+    }
+  }
+
+  if (includeMasters) {
+    // Delete ALL rows in master tables so even stale/default rows never reappear on refresh
+    if (data.coursesMaster.length > 0) {
+      jobs.push(sb.from("courses_master").delete().in("id", data.coursesMaster.map((c) => c.id)));
+    } else {
+      jobs.push(sb.from("courses_master").delete().neq("id", "__none__"));
+    }
+    if (data.departmentsMaster.length > 0) {
+      jobs.push(sb.from("departments_master").delete().in("id", data.departmentsMaster.map((d) => d.id)));
+    } else {
+      jobs.push(sb.from("departments_master").delete().neq("id", "__none__"));
+    }
+    if (data.channelsMaster.length > 0) {
+      jobs.push(sb.from("channels_master").delete().in("id", data.channelsMaster.map((ch) => ch.id)));
+    } else {
+      jobs.push(sb.from("channels_master").delete().neq("id", "__none__"));
+    }
+  }
+
+  const results = await Promise.all(jobs);
+  const firstErr = results.find((r) => r.error)?.error;
+  if (firstErr) {
+    return { ok: false, error: firstErr.message };
+  }
+  return { ok: true };
 }
 
 export function sbSyncSettings(settings: WorkspaceSettings) {

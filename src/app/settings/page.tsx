@@ -46,6 +46,7 @@ export default function SettingsPage() {
 
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [clearMasters, setClearMasters] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   // Course Master form
   const [cName, setCName] = useState("");
@@ -107,7 +108,9 @@ export default function SettingsPage() {
               onChange={(e) => setClearMasters(e.target.checked)}
               className="h-4 w-4 accent-[#B85C5C]"
             />
-            <span>Also clear Course, Department &amp; Channel Masters</span>
+            <span>
+              Also clear Course ({data.coursesMaster.length}), Department ({data.departmentsMaster.length}) &amp; Channel ({data.channelsMaster.length}) Masters
+            </span>
           </label>
 
           <div className="flex justify-end gap-2 pt-1">
@@ -115,6 +118,7 @@ export default function SettingsPage() {
               type="button"
               variant="secondary"
               size="sm"
+              disabled={clearing}
               onClick={() => setClearModalOpen(false)}
             >
               Cancel
@@ -123,18 +127,25 @@ export default function SettingsPage() {
               type="button"
               variant="danger"
               size="sm"
-              onClick={() => {
-                resetDemoData({ includeMasters: clearMasters });
+              disabled={clearing}
+              onClick={async () => {
+                setClearing(true);
+                const res = await resetDemoData({ includeMasters: clearMasters });
+                setClearing(false);
+                if (!res.ok) {
+                  toast.error(res.error || "Failed to clear data in database");
+                  return;
+                }
                 setClearModalOpen(false);
                 toast.success(
                   clearMasters
-                    ? "All records and masters cleared"
-                    : "All workspace records cleared"
+                    ? "All records and masters cleared from database"
+                    : "All workspace records cleared from database"
                 );
               }}
             >
               <Trash2 className="h-4 w-4" />
-              Clear Data
+              {clearing ? "Clearing..." : "Clear Data"}
             </Button>
           </div>
         </div>

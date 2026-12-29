@@ -110,7 +110,7 @@ interface ThriveContextValue {
   // User / settings / masters
   setActiveUser: (userId: string) => void;
   updateSettings: (patch: Partial<WorkspaceSettings>) => void;
-  resetDemoData: (options?: { includeMasters?: boolean }) => void;
+  resetDemoData: (options?: { includeMasters?: boolean }) => Promise<{ ok: boolean; error?: string }>;
   toggleMemberFinancialAccess: (memberId: string) => void;
   updateMemberRole: (memberId: string, role: "admin" | "member") => void;
   updateTeamMember: (memberId: string, patch: Partial<TeamMember>) => void;
@@ -354,7 +354,20 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
             return;
           }
 
-          // Validate/refresh JWT against Supabase so expired tokens never leave zombie sessions
+          // Fast path: if cached JWT still has >60s validity, skip remote getUser() round-trip
+          const nowSec = Math.floor(Date.now() / 1000);
+          const tokenValid =
+            typeof session.expires_at === "number" && session.expires_at - nowSec > 60;
+
+          if (tokenValid) {
+            if (mountedRef.current) {
+              setAuthChecked(true);
+              await syncForUser(syncApi, session.user.id, session.user.email ?? null);
+            }
+            return;
+          }
+
+          // Validate/refresh JWT against Supabase only when expired or expiring soon
           const {
             data: { user },
             error: userErr,
@@ -517,10 +530,11 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
           if (changedRows.length > 0) {
             syncApi.sbUpsertRows(table, changedRows);
           }
-          for (const oldRow of prevRows) {
-            if (!nextIds.has(oldRow.id)) {
-              syncApi.sbDeleteRow(table, oldRow.id);
-            }
+          const deletedIds = prevRows
+            .filter((oldRow) => !nextIds.has(oldRow.id))
+            .map((oldRow) => oldRow.id);
+          if (deletedIds.length > 0) {
+            void syncApi.sbDeleteRows(table, deletedIds);
           }
         }
 
@@ -580,35 +594,44 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
           if (liveRef.current) syncApiRef.current?.sbSyncSettings(next);
           return { ...p, settings: next };
         }),
-      resetDemoData: (options) =>
-        update((p) => {
-          const includeMasters = Boolean(options?.includeMasters);
-          if (includeMasters && liveRef.current && syncApiRef.current) {
-            p.coursesMaster.forEach((c) => syncApiRef.current?.sbDeleteCourse(c.id));
-            p.departmentsMaster.forEach((d) => syncApiRef.current?.sbDeleteDept(d.id));
-            p.channelsMaster.forEach((ch) => syncApiRef.current?.sbDeleteChannel(ch.id));
-          }
-          // Never restore dummy/default seed data and never wipe Team / Settings / Active User
-          return {
-            ...p,
-            ...(includeMasters
-              ? { coursesMaster: [], departmentsMaster: [], channelsMaster: [] }
-              : {}),
-            internalProjects: [],
-            tasks: [],
-            calendarEvents: [],
-            collegeDeals: [],
-            collegeBatches: [],
-            yoyRenewals: [],
-            courseBatches: [],
-            courseLeads: [],
-            clientProjects: [],
-            corporateDeals: [],
-            financialEntries: [],
-            campaigns: [],
-            socialContent: [],
-          };
-        }),
+      resetDemoData: async (options) => {
+        const includeMasters = Boolean(options?.includeMasters);
+        if (liveRef.current && syncApiRef.current) {
+          const res = await syncApiRef.current.sbClearTables(
+            data,
+            SYNC_TABLES,
+            includeMasters
+          );
+          if (!res.ok) return res;
+        }
+        const cleared: ThriveStoreData = {
+          ...data,
+          ...(includeMasters
+            ? { coursesMaster: [], departmentsMaster: [], channelsMaster: [] }
+            : {}),
+          internalProjects: [],
+          tasks: [],
+          calendarEvents: [],
+          collegeDeals: [],
+          collegeBatches: [],
+          yoyRenewals: [],
+          courseBatches: [],
+          courseLeads: [],
+          clientProjects: [],
+          corporateDeals: [],
+          financialEntries: [],
+          campaigns: [],
+          socialContent: [],
+        };
+        prevSyncRef.current = cleared;
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cleared));
+        } catch {
+          // ignore storage errors
+        }
+        setData(cleared);
+        return { ok: true };
+      },
       toggleMemberFinancialAccess: (memberId) =>
         update((p) => ({
           ...p,
