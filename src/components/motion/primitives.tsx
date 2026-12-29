@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,14 +22,14 @@ export function PageShell({
   className?: string;
 }) {
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.32, ease: EASE_PREMIUM }}
       className={cn("space-y-6", className)}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -43,14 +43,14 @@ export function FadeIn({
   className?: string;
 }) {
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.34, delay, ease: EASE_PREMIUM }}
       className={className}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -62,7 +62,7 @@ export function StaggerGrid({
   className?: string;
 }) {
   return (
-    <motion.div
+    <m.div
       initial="hidden"
       animate="visible"
       variants={{
@@ -74,7 +74,7 @@ export function StaggerGrid({
       className={className}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -86,7 +86,7 @@ export function StaggerItem({
   className?: string;
 }) {
   return (
-    <motion.div
+    <m.div
       variants={{
         hidden: { opacity: 0, y: 14, scale: 0.985 },
         visible: {
@@ -99,7 +99,7 @@ export function StaggerItem({
       className={className}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -145,7 +145,7 @@ export function AnimatedTabs<T extends string>({
             )}
           >
             {active && (
-              <motion.span
+              <m.span
                 layoutId={layoutId}
                 transition={SPRING_SNAPPY}
                 className="absolute inset-0 rounded-lg bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-slate-900/[0.06]"
@@ -156,7 +156,7 @@ export function AnimatedTabs<T extends string>({
                     accentClass
                   )}
                 />
-              </motion.span>
+              </m.span>
             )}
             <span className="relative z-10 inline-flex items-center gap-1.5">
               {tab.icon}
@@ -238,7 +238,7 @@ export function GlassModal({
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -246,7 +246,7 @@ export function GlassModal({
             onClick={onClose}
             className="absolute inset-0 bg-[#0B221B]/52 backdrop-blur-[6px]"
           />
-          <motion.div
+          <m.div
             initial={{ opacity: 0, scale: 0.955, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
@@ -287,7 +287,7 @@ export function GlassModal({
 
             {/* Warm Ivory Body */}
             <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
-          </motion.div>
+          </m.div>
         </div>
       )}
     </AnimatePresence>
@@ -322,7 +322,7 @@ export function SlideDrawer({
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -330,7 +330,7 @@ export function SlideDrawer({
             onClick={onClose}
             className="absolute inset-0 bg-[#0B221B]/52 backdrop-blur-[6px]"
           />
-          <motion.div
+          <m.div
             initial={{ opacity: 0, scale: 0.955, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
@@ -371,7 +371,7 @@ export function SlideDrawer({
 
             {/* Warm Ivory Body */}
             <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
-          </motion.div>
+          </m.div>
         </div>
       )}
     </AnimatePresence>

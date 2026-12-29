@@ -2,14 +2,7 @@
 
 import React, { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-} from "recharts";
+import dynamic from "next/dynamic";
 import {
   Megaphone,
   Share2,
@@ -38,6 +31,16 @@ import {
 } from "@/components/ui/glass";
 import { SocialContentPlanner } from "@/components/features/marketing/social-content-planner";
 import { SegmentDailyPlanner } from "@/components/shared/daily-planner";
+
+const CampaignPerformanceChart = dynamic(
+  () => import("@/components/features/marketing/campaign-chart"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full w-full animate-pulse rounded-xl bg-[#F4F1E8]" />
+    ),
+  }
+);
 
 type MarketingTab = "campaigns" | "content" | "analytics" | "planner";
 
@@ -282,35 +285,7 @@ function MarketingContent() {
             Channel Performance
           </h3>
           <div className="h-[300px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} barGap={6} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <XAxis
-                  dataKey="name"
-                  tick={{ fill: "#5C6D64", fontSize: 12, fontWeight: 500 }}
-                  axisLine={{ stroke: "#ECE8DE" }}
-                  tickLine={false}
-                  dy={6}
-                />
-                <YAxis
-                  tick={{ fill: "#75847B", fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={40}
-                />
-                <Tooltip
-                  cursor={{ fill: "rgba(23, 76, 60, 0.04)", radius: 8 }}
-                  contentStyle={{
-                    background: "#FFFFFF",
-                    borderRadius: "14px",
-                    border: "1px solid #E8E5DA",
-                    boxShadow: "0 12px 30px -10px rgba(23,44,39,0.14)",
-                    fontSize: "12px",
-                  }}
-                />
-                <Bar dataKey="_1_Leads" name="Leads" fill="#D97745" radius={[6, 6, 0, 0]} maxBarSize={32} />
-                <Bar dataKey="_2_Conversions" name="Conversions" fill="#174C3C" radius={[6, 6, 0, 0]} maxBarSize={32} />
-              </BarChart>
-            </ResponsiveContainer>
+            <CampaignPerformanceChart data={chartData} />
           </div>
           <div className="mt-3 flex items-center justify-center gap-6 border-t border-[#F0EDE4] pt-3 text-[12px] font-medium text-[#5C6D64]">
             <span className="inline-flex items-center gap-1.5">

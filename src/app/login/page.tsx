@@ -6,11 +6,13 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Lock, Mail, User, ArrowRight, ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useThrive } from "@/lib/data/store";
 import { AnimatedTabs } from "@/components/motion/primitives";
 import { Button, Field, Input } from "@/components/ui/glass";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { refreshAuth } = useThrive();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -33,9 +35,9 @@ export default function LoginPage() {
           password,
         });
         if (error) throw error;
+        await refreshAuth();
         toast.success("Signed in — syncing live workspace!");
         router.push("/");
-        router.refresh();
       } else {
         const { error } = await supabase.auth.signUp({
           email: email.trim(),

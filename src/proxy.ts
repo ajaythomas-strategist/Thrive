@@ -7,6 +7,12 @@ export async function proxy(request: NextRequest) {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   if (!isConfigured) return supabaseResponse;
 
+  // Skip network round-trip to Supabase Auth when no session cookie exists
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+  if (!hasAuthCookie) return supabaseResponse;
+
   const supabase = createServerClient(url, anonKey, {
     cookies: {
       getAll() {

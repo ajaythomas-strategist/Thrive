@@ -3,7 +3,10 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion, AnimatePresence, MotionConfig } from "framer-motion";
+import { LazyMotion, m, AnimatePresence, MotionConfig } from "framer-motion";
+
+const loadMotionFeatures = () =>
+  import("@/components/motion/features").then((mod) => mod.default);
 import { Toaster } from "sonner";
 import {
   LayoutGrid,
@@ -99,73 +102,76 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     [data.yoyRenewals]
   );
 
-  const navGroups: { heading?: string; items: NavItem[] }[] = [
-    {
-      items: [
-        {
-          href: "/",
-          label: "Dashboard",
-          icon: <LayoutGrid className="h-[17px] w-[17px]" />,
-        },
-        {
-          href: "/work",
-          label: "Work & Planner",
-          icon: <CalendarCheck2 className="h-[17px] w-[17px]" />,
-        },
-      ],
-    },
-    {
-      heading: "Business Segments",
-      items: [
-        {
-          href: "/colleges",
-          label: "Colleges",
-          icon: <GraduationCap className="h-[17px] w-[17px]" />,
-          badge: renewalAlertCount > 0 ? `${renewalAlertCount} YoY` : undefined,
-        },
-        {
-          href: "/courses",
-          label: "Online & Office",
-          icon: <Laptop className="h-[17px] w-[17px]" />,
-        },
-        {
-          href: "/projects",
-          label: "Client Projects",
-          icon: <Briefcase className="h-[17px] w-[17px]" />,
-        },
-        {
-          href: "/corporate",
-          label: "Corporate",
-          icon: <Building2 className="h-[17px] w-[17px]" />,
-        },
-      ],
-    },
-    {
-      heading: "Growth",
-      items: [
-        {
-          href: "/marketing",
-          label: "Marketing",
-          icon: <Megaphone className="h-[17px] w-[17px]" />,
-        },
-      ],
-    },
-    {
-      heading: "Workspace",
-      items: [
-        {
-          href: "/team",
-          label: "Team & Access",
-          icon: <Users className="h-[17px] w-[17px]" />,
-        },
-        {
-          href: "/settings",
-          label: "Settings & Masters",
-          icon: <Settings className="h-[17px] w-[17px]" />,
-        },
-      ],
-    },
-  ];
+  const navGroups: { heading?: string; items: NavItem[] }[] = useMemo(
+    () => [
+      {
+        items: [
+          {
+            href: "/",
+            label: "Dashboard",
+            icon: <LayoutGrid className="h-[17px] w-[17px]" />,
+          },
+          {
+            href: "/work",
+            label: "Work & Planner",
+            icon: <CalendarCheck2 className="h-[17px] w-[17px]" />,
+          },
+        ],
+      },
+      {
+        heading: "Business Segments",
+        items: [
+          {
+            href: "/colleges",
+            label: "Colleges",
+            icon: <GraduationCap className="h-[17px] w-[17px]" />,
+            badge: renewalAlertCount > 0 ? `${renewalAlertCount} YoY` : undefined,
+          },
+          {
+            href: "/courses",
+            label: "Online & Office",
+            icon: <Laptop className="h-[17px] w-[17px]" />,
+          },
+          {
+            href: "/projects",
+            label: "Client Projects",
+            icon: <Briefcase className="h-[17px] w-[17px]" />,
+          },
+          {
+            href: "/corporate",
+            label: "Corporate",
+            icon: <Building2 className="h-[17px] w-[17px]" />,
+          },
+        ],
+      },
+      {
+        heading: "Growth",
+        items: [
+          {
+            href: "/marketing",
+            label: "Marketing",
+            icon: <Megaphone className="h-[17px] w-[17px]" />,
+          },
+        ],
+      },
+      {
+        heading: "Workspace",
+        items: [
+          {
+            href: "/team",
+            label: "Team & Access",
+            icon: <Users className="h-[17px] w-[17px]" />,
+          },
+          {
+            href: "/settings",
+            label: "Settings & Masters",
+            icon: <Settings className="h-[17px] w-[17px]" />,
+          },
+        ],
+      },
+    ],
+    [renewalAlertCount]
+  );
 
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -290,7 +296,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                 >
                   {active && (
-                    <motion.span
+                    <m.span
                       layoutId="sidebar-active-pill"
                       transition={SPRING_SNAPPY}
                       className="absolute inset-0 rounded-xl bg-[#DCECE4] shadow-[0_2px_10px_-2px_rgba(0,0,0,0.18)]"
@@ -349,6 +355,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
+    <LazyMotion features={loadMotionFeatures} strict>
     <MotionConfig reducedMotion="user">
       <div className="relative flex min-h-screen bg-[#F7F5EF]">
         {/* Deep Forest Green Desktop Sidebar — Fixed Full Height */}
@@ -360,14 +367,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <AnimatePresence>
           {mobileOpen && (
             <div className="fixed inset-0 z-50 flex lg:hidden">
-              <motion.div
+              <m.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setMobileOpen(false)}
                 className="absolute inset-0 bg-[#0D261F]/45 backdrop-blur-xs"
               />
-              <motion.aside
+              <m.aside
                 initial={{ x: "-100%" }}
                 animate={{ x: 0 }}
                 exit={{ x: "-100%" }}
@@ -383,7 +390,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <X className="h-5 w-5" />
                 </button>
                 {SidebarContent}
-              </motion.aside>
+              </m.aside>
             </div>
           )}
         </AnimatePresence>
@@ -500,7 +507,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     {notifOpen && (
                       <>
                         <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} />
-                        <motion.div
+                        <m.div
                           initial={{ opacity: 0, y: 6, scale: 0.97 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 4, scale: 0.97 }}
@@ -523,7 +530,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               </p>
                             )}
                           </div>
-                        </motion.div>
+                        </m.div>
                       </>
                     )}
                   </AnimatePresence>
@@ -562,7 +569,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           className="fixed inset-0 z-30"
                           onClick={() => setUserMenuOpen(false)}
                         />
-                        <motion.div
+                        <m.div
                           initial={{ opacity: 0, y: 6, scale: 0.97 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 4, scale: 0.97 }}
@@ -639,7 +646,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               Sign In / Create Account
                             </Link>
                           )}
-                        </motion.div>
+                        </m.div>
                       </>
                     )}
                   </AnimatePresence>
@@ -697,5 +704,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <Toaster position="bottom-right" richColors />
     </MotionConfig>
+    </LazyMotion>
   );
 }

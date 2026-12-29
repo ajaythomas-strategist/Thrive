@@ -24,7 +24,25 @@ export type JsonbTable =
   | "campaigns"
   | "social_content";
 
+let loadInFlight: Promise<{
+  ok: boolean;
+  needsSetup?: boolean;
+  patch?: Partial<ThriveStoreData>;
+}> | null = null;
+
 export async function loadAllFromSupabase(): Promise<{
+  ok: boolean;
+  needsSetup?: boolean;
+  patch?: Partial<ThriveStoreData>;
+}> {
+  if (loadInFlight) return loadInFlight;
+  loadInFlight = _loadAllFromSupabase().finally(() => {
+    loadInFlight = null;
+  });
+  return loadInFlight;
+}
+
+async function _loadAllFromSupabase(): Promise<{
   ok: boolean;
   needsSetup?: boolean;
   patch?: Partial<ThriveStoreData>;
@@ -177,14 +195,22 @@ export async function loadAllFromSupabase(): Promise<{
   return { ok: true, patch };
 }
 
-export function sbUpsertRow<T extends { id: string }>(table: JsonbTable, row: T) {
+export function sbUpsertRows<T extends { id: string }>(table: JsonbTable, rows: T[]) {
+  if (rows.length === 0) return;
   const sb = createClient();
   if (!sb) return;
-  void sb.from(table).upsert({
-    id: row.id,
-    data: row,
-    updated_at: new Date().toISOString(),
-  });
+  const now = new Date().toISOString();
+  void sb.from(table).upsert(
+    rows.map((row) => ({
+      id: row.id,
+      data: row,
+      updated_at: now,
+    }))
+  );
+}
+
+export function sbUpsertRow<T extends { id: string }>(table: JsonbTable, row: T) {
+  sbUpsertRows(table, [row]);
 }
 
 export function sbDeleteRow(table: JsonbTable, id: string) {
