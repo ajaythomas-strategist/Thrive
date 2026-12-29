@@ -105,7 +105,7 @@ interface ThriveContextValue {
   syncStatus: SyncStatus;
   authEmail: string | null;
   signOut: () => Promise<void>;
-  refreshAuth: () => Promise<void>;
+  refreshAuth: (sessionUser?: { id: string; email?: string }) => Promise<void>;
   // User / settings / masters
   setActiveUser: (userId: string) => void;
   updateSettings: (patch: Partial<WorkspaceSettings>) => void;
@@ -197,97 +197,188 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
   const prevSyncRef = useRef<ThriveStoreData | null>(null);
   const syncApiRef = useRef<SyncApi | null>(null);
   const syncedUserIdRef = useRef<string | null>(null);
+  const syncInFlightRef = useRef<string | null>(null);
+  const attachPromiseRef = useRef<Promise<void> | null>(null);
   const authUnsubRef = useRef<(() => void) | null>(null);
+  const storageTimerRef = useRef<number | null>(null);
+  const authEmailRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
 
-  const attachSupabase = useCallback(async () => {
-    const { isConfigured } = getSupabaseConfig();
-    if (!isConfigured) return;
+  const setAuthEmailState = useCallback((email: string | null) => {
+    authEmailRef.current = email;
+    setAuthEmail(email);
+  }, []);
 
-    const [{ createClient }, syncApi] = await Promise.all([
-      import("@/lib/supabase/client"),
-      import("@/lib/data/supabase-sync"),
-    ]);
-    syncApiRef.current = syncApi;
+  const clearLocalWorkspace = useCallback(() => {
+    if (storageTimerRef.current !== null) {
+      window.clearTimeout(storageTimerRef.current);
+      storageTimerRef.current = null;
+    }
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    liveRef.current = false;
+    syncedUserIdRef.current = null;
+    syncInFlightRef.current = null;
+    prevSyncRef.current = null;
+    setAuthEmailState(null);
+    setSyncStatus("local");
+    setData(INITIAL_STORE_DATA);
+  }, [setAuthEmailState]);
 
-    const sb = createClient();
-    if (!sb || !mountedRef.current) return;
-
-    const syncForUser = async (userId: string, email: string | null) => {
+  const syncForUser = useCallback(
+    async (syncApi: SyncApi, userId: string, email: string | null) => {
       if (!mountedRef.current) return;
-      setAuthEmail(email);
-      // Guard against duplicate INITIAL_SESSION / SIGNED_IN bursts firing 19+19 queries
-      if (syncedUserIdRef.current === userId) return;
-      syncedUserIdRef.current = userId;
+      setAuthEmailState(email);
 
+      // Deduplicate concurrent/repeated INITIAL_SESSION + SIGNED_IN + getUser calls
+      if (syncedUserIdRef.current === userId || syncInFlightRef.current === userId) {
+        return;
+      }
+      syncInFlightRef.current = userId;
       setSyncStatus("syncing");
+
       const result = await syncApi.loadAllFromSupabase();
       if (!mountedRef.current) return;
+
+      // Verify this sync wasn't cancelled by a sign-out while in flight
+      if (syncInFlightRef.current !== userId) return;
+      syncInFlightRef.current = null;
+
       if (result.ok && result.patch) {
         liveRef.current = true;
+        syncedUserIdRef.current = userId;
         setSyncStatus("live");
-        setData((prev) => {
-          const nextTeam =
-            result.patch?.team && result.patch.team.length > 0
-              ? normalizeTeam(result.patch.team)
-              : normalizeTeam(prev.team);
-          const merged = {
-            ...prev,
-            ...result.patch,
-            team: nextTeam,
-            activeUserId:
-              nextTeam.some((m) => m.id === userId)
-                ? userId
-                : nextTeam[0]?.id ?? "",
-          };
-          prevSyncRef.current = merged;
-          return merged;
-        });
+        const nextTeam = normalizeTeam(result.patch.team ?? []);
+        const merged: ThriveStoreData = {
+          ...INITIAL_STORE_DATA,
+          ...result.patch,
+          team: nextTeam,
+          activeUserId: nextTeam.some((m) => m.id === userId)
+            ? userId
+            : nextTeam[0]?.id ?? "",
+        };
+        prevSyncRef.current = merged;
+        setData(merged);
       } else if (result.needsSetup) {
+        syncedUserIdRef.current = userId;
         setSyncStatus("setup_needed");
       } else {
-        syncedUserIdRef.current = null;
         setSyncStatus("local");
       }
-    };
+    },
+    [setAuthEmailState]
+  );
 
-    try {
-      // Read cached session cookie locally first (0ms, no network round-trip)
-      const {
-        data: { session },
-      } = await sb.auth.getSession();
-      if (session?.user && mountedRef.current) {
-        await syncForUser(session.user.id, session.user.email ?? null);
+  const attachSupabase = useCallback(
+    async (knownUser?: { id: string; email?: string }) => {
+      const { isConfigured } = getSupabaseConfig();
+      if (!isConfigured) return;
+
+      if (knownUser?.id) {
+        setAuthEmailState(knownUser.email ?? null);
       }
-    } catch {
-      if (mountedRef.current) setSyncStatus("local");
-    }
 
-    if (!authUnsubRef.current && mountedRef.current) {
-      const { data: listener } = sb.auth.onAuthStateChange(
-        async (
-          event: string,
-          session: { user?: { id: string; email?: string } } | null
-        ) => {
-          if (!mountedRef.current) return;
-          if (session?.user) {
-            // Skip redundant INITIAL_SESSION if getSession already synced this user
-            if (event === "INITIAL_SESSION" && syncedUserIdRef.current === session.user.id) {
-              return;
-            }
-            await syncForUser(session.user.id, session.user.email ?? null);
-          } else {
-            liveRef.current = false;
-            syncedUserIdRef.current = null;
-            prevSyncRef.current = null;
-            setAuthEmail(null);
-            setSyncStatus("local");
-          }
+      if (attachPromiseRef.current) {
+        await attachPromiseRef.current;
+        if (knownUser?.id && syncApiRef.current) {
+          void syncForUser(syncApiRef.current, knownUser.id, knownUser.email ?? null);
         }
-      );
-      authUnsubRef.current = () => listener.subscription.unsubscribe();
-    }
-  }, []);
+        return;
+      }
+
+      const run = (async () => {
+        const [{ createClient }, syncApi] = await Promise.all([
+          import("@/lib/supabase/client"),
+          import("@/lib/data/supabase-sync"),
+        ]);
+        syncApiRef.current = syncApi;
+
+        const sb = createClient();
+        if (!sb || !mountedRef.current) return;
+
+        // Register listener first so we never miss auth transitions
+        if (!authUnsubRef.current && mountedRef.current) {
+          const { data: listener } = sb.auth.onAuthStateChange(
+            (
+              event: string,
+              session: { user?: { id: string; email?: string } } | null
+            ) => {
+              if (!mountedRef.current) return;
+              if (event === "SIGNED_OUT" || !session?.user) {
+                if (syncedUserIdRef.current || liveRef.current || authEmailRef.current) {
+                  clearLocalWorkspace();
+                } else {
+                  liveRef.current = false;
+                  syncedUserIdRef.current = null;
+                  syncInFlightRef.current = null;
+                  prevSyncRef.current = null;
+                  setAuthEmailState(null);
+                  setSyncStatus("local");
+                }
+                return;
+              }
+              if (event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
+                setAuthEmailState(session.user.email ?? null);
+                return;
+              }
+              // INITIAL_SESSION or SIGNED_IN
+              void syncForUser(syncApi, session.user.id, session.user.email ?? null);
+            }
+          );
+          authUnsubRef.current = () => listener.subscription.unsubscribe();
+        }
+
+        if (knownUser?.id) {
+          void syncForUser(syncApi, knownUser.id, knownUser.email ?? null);
+          return;
+        }
+
+        try {
+          // Local cookie read first (0ms)
+          const {
+            data: { session },
+          } = await sb.auth.getSession();
+          if (!session?.user) {
+            if (mountedRef.current) {
+              setAuthEmailState(null);
+              setSyncStatus("local");
+            }
+            return;
+          }
+
+          // Validate/refresh JWT against Supabase so expired tokens never leave zombie sessions
+          const {
+            data: { user },
+            error: userErr,
+          } = await sb.auth.getUser();
+          if (userErr || !user) {
+            try {
+              await sb.auth.signOut({ scope: "local" });
+            } catch {
+              // ignore cleanup errors
+            }
+            if (mountedRef.current) clearLocalWorkspace();
+            return;
+          }
+
+          if (mountedRef.current) {
+            await syncForUser(syncApi, user.id, user.email ?? null);
+          }
+        } catch {
+          if (mountedRef.current) setSyncStatus("local");
+        }
+      })().finally(() => {
+        attachPromiseRef.current = null;
+      });
+
+      attachPromiseRef.current = run;
+      await run;
+    },
+    [clearLocalWorkspace, setAuthEmailState, syncForUser]
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -321,46 +412,71 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
     }
 
     queueMicrotask(() => {
-      if (mountedRef.current) setHydrated(true);
+      if (!mountedRef.current) return;
+      setHydrated(true);
+      // 2. Lazy-load Supabase ONLY when configured AND an auth cookie exists
+      //    Signed-out visitors avoid downloading ~140KB of supabase-js and skip all network calls.
+      if (getSupabaseConfig().isConfigured && hasSupabaseAuthCookie()) {
+        void attachSupabase();
+      }
     });
-
-    // 2. Lazy-load Supabase ONLY when configured AND an auth cookie exists
-    //    Signed-out visitors avoid downloading ~140KB of supabase-js and skip all network calls.
-    if (getSupabaseConfig().isConfigured && hasSupabaseAuthCookie()) {
-      void attachSupabase();
-    }
 
     return () => {
       mountedRef.current = false;
+      if (storageTimerRef.current !== null) {
+        window.clearTimeout(storageTimerRef.current);
+        storageTimerRef.current = null;
+      }
       authUnsubRef.current?.();
       authUnsubRef.current = null;
     };
   }, [attachSupabase]);
 
   const signOut = useCallback(async () => {
+    // Cancel in-flight sync & pending localStorage writes immediately
+    syncInFlightRef.current = null;
+    if (storageTimerRef.current !== null) {
+      window.clearTimeout(storageTimerRef.current);
+      storageTimerRef.current = null;
+    }
+
     if (getSupabaseConfig().isConfigured) {
       const { createClient } = await import("@/lib/supabase/client");
       const sb = createClient();
-      if (sb) await sb.auth.signOut();
+      if (sb) {
+        try {
+          const { error } = await sb.auth.signOut();
+          if (error) {
+            await sb.auth.signOut({ scope: "local" });
+          }
+        } catch {
+          try {
+            await sb.auth.signOut({ scope: "local" });
+          } catch {
+            // ignore offline sign-out error; local state & storage are wiped below
+          }
+        }
+      }
     }
-    liveRef.current = false;
-    syncedUserIdRef.current = null;
-    prevSyncRef.current = null;
-    setAuthEmail(null);
-    setSyncStatus("local");
-    setData(INITIAL_STORE_DATA);
-  }, []);
+    clearLocalWorkspace();
+  }, [clearLocalWorkspace]);
 
-  const refreshAuth = useCallback(async () => {
-    syncedUserIdRef.current = null;
-    await attachSupabase();
-  }, [attachSupabase]);
+  const refreshAuth = useCallback(
+    async (sessionUser?: { id: string; email?: string }) => {
+      await attachSupabase(sessionUser);
+    },
+    [attachSupabase]
+  );
 
   useEffect(() => {
     if (!hydrated) return;
 
     // Debounce localStorage JSON serialization so rapid edits stay buttery smooth
-    const timer = window.setTimeout(() => {
+    if (storageTimerRef.current !== null) {
+      window.clearTimeout(storageTimerRef.current);
+    }
+    storageTimerRef.current = window.setTimeout(() => {
+      storageTimerRef.current = null;
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
       } catch {
@@ -409,7 +525,12 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      if (storageTimerRef.current !== null) {
+        window.clearTimeout(storageTimerRef.current);
+        storageTimerRef.current = null;
+      }
+    };
   }, [data, hydrated]);
 
   const activeUser =

@@ -2,12 +2,12 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { LazyMotion, m, AnimatePresence, MotionConfig } from "framer-motion";
 
 const loadMotionFeatures = () =>
   import("@/components/motion/features").then((mod) => mod.default);
-import { Toaster } from "sonner";
+import { Toaster, toast } from "sonner";
 import {
   LayoutGrid,
   CalendarCheck2,
@@ -64,6 +64,7 @@ function ThriveBarsLogo() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     data,
     activeUser,
@@ -446,6 +447,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Database className="h-3.5 w-3.5" />
                     Run SQL Setup
                   </span>
+                ) : syncStatus === "syncing" ? (
+                  <span
+                    title="Syncing workspace with Supabase..."
+                    className="hidden items-center gap-1.5 rounded-full bg-[#E6F2F0] px-3 py-1.5 text-[11.5px] font-semibold text-[#1D6D66] lg:inline-flex"
+                  >
+                    <Database className="h-3.5 w-3.5 animate-pulse" />
+                    Syncing...
+                  </span>
                 ) : authEmail ? (
                   <span
                     title={`Signed in as ${authEmail}`}
@@ -640,8 +649,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             <button
                               type="button"
                               onClick={async () => {
-                                await signOut();
                                 setUserMenuOpen(false);
+                                await signOut();
+                                toast.success("Signed out");
+                                router.push("/login");
                               }}
                               className="mt-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#F0D7D7] bg-[#F8ECEC] py-2 text-xs font-semibold text-[#944444] transition-colors hover:bg-[#F0D7D7]"
                             >

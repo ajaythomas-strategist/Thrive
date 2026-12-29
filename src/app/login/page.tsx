@@ -61,13 +61,14 @@ const WORKSPACE_PILLARS = [
 
 export default function LoginPage() {
   const router = useRouter();
-  const { refreshAuth } = useThrive();
+  const { refreshAuth, authEmail, signOut } = useThrive();
   const [mode, setMode] = useState<AuthMode>("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
 
@@ -91,16 +92,20 @@ export default function LoginPage() {
     setLoading(true);
     try {
       if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data: authData, error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
         if (error) throw error;
-        await refreshAuth();
+        void refreshAuth(
+          authData.user
+            ? { id: authData.user.id, email: authData.user.email }
+            : undefined
+        );
         toast.success("Welcome back to Thrive");
         router.push("/");
       } else if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
+        const { data: authData, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
@@ -108,6 +113,15 @@ export default function LoginPage() {
           },
         });
         if (error) throw error;
+        if (authData.session && authData.user) {
+          void refreshAuth({
+            id: authData.user.id,
+            email: authData.user.email,
+          });
+          toast.success("Account created — welcome to Thrive");
+          router.push("/");
+          return;
+        }
         setNoticeMsg(
           "Account created. If email confirmation is enabled, verify your inbox before signing in."
         );
@@ -293,14 +307,18 @@ export default function LoginPage() {
         >
           <div className="mb-7">
             <h2 className="text-[28px] font-semibold tracking-[-0.03em] text-[#1E2C27]">
-              {mode === "signin"
+              {authEmail
+                ? "You're signed in"
+                : mode === "signin"
                 ? "Welcome back"
                 : mode === "signup"
                 ? "Create your account"
                 : "Reset password"}
             </h2>
             <p className="mt-1.5 text-[13.5px] text-[#75847B]">
-              {mode === "signin"
+              {authEmail
+                ? `Active session for ${authEmail}.`
+                : mode === "signin"
                 ? "Sign in to access your Thrive workspace."
                 : mode === "signup"
                 ? "Set up your team profile in seconds."
@@ -308,6 +326,42 @@ export default function LoginPage() {
             </p>
           </div>
 
+          {authEmail ? (
+            <div className="space-y-3 rounded-2xl border border-[#DFDAD0] bg-white p-5 shadow-[0_6px_20px_-10px_rgba(23,44,39,0.12)]">
+              <div className="flex items-center gap-3 rounded-xl bg-[#E9F3EA] px-3.5 py-3 text-[13px] font-medium text-[#174C3C]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span className="truncate">{authEmail}</span>
+              </div>
+              <Link
+                href="/"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#174C3C] to-[#1E624E] py-3 text-[13.5px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(23,76,60,0.65)] transition-all hover:brightness-105"
+              >
+                <span>Open Workspace</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={async () => {
+                  setSigningOut(true);
+                  await signOut();
+                  setSigningOut(false);
+                  toast.success("Signed out");
+                }}
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#EED3D3] bg-[#F9EDED] py-2.5 text-[13px] font-semibold text-[#944444] transition-colors hover:bg-[#F3DCDC] disabled:opacity-60"
+              >
+                {signingOut ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Signing out...</span>
+                  </>
+                ) : (
+                  <span>Sign Out</span>
+                )}
+              </button>
+            </div>
+          ) : (
+          <>
           {/* Mode Switcher */}
           {mode !== "reset" && (
             <div className="mb-6 inline-flex w-full rounded-xl border border-[#E8E5DA] bg-[#F1EEE5] p-1">
@@ -498,6 +552,8 @@ export default function LoginPage() {
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Sign In
             </button>
+          )}
+          </>
           )}
         </m.div>
 
