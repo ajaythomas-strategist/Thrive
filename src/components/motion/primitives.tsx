@@ -216,7 +216,7 @@ export function GlassModal({
   title,
   subtitle,
   children,
-  maxWidth = "max-w-xl",
+  maxWidth = "max-w-[95vw] sm:max-w-[80vw]",
 }: {
   open: boolean;
   onClose: () => void;
@@ -252,7 +252,7 @@ export function GlassModal({
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={SPRING_SNAPPY}
             className={cn(
-              "relative z-10 flex max-h-[86vh] w-full flex-col overflow-hidden rounded-[22px] border border-[#DDD8CB] bg-[#FAF9F4] shadow-[0_34px_84px_-20px_rgba(11,34,27,0.46),0_4px_18px_-4px_rgba(11,34,27,0.16)]",
+              "relative z-10 flex max-h-[88vh] w-[95vw] sm:w-[80vw] flex-col overflow-hidden rounded-[22px] border border-[#DDD8CB] bg-[#FAF9F4] shadow-[0_34px_84px_-20px_rgba(11,34,27,0.46),0_4px_18px_-4px_rgba(11,34,27,0.16)]",
               maxWidth
             )}
           >
@@ -300,7 +300,7 @@ export function SlideDrawer({
   title,
   subtitle,
   children,
-  widthClass = "max-w-2xl",
+  widthClass = "max-w-[95vw] sm:max-w-[80vw]",
 }: {
   open: boolean;
   onClose: () => void;
@@ -336,7 +336,7 @@ export function SlideDrawer({
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={SPRING_SNAPPY}
             className={cn(
-              "relative z-10 flex max-h-[86vh] w-full flex-col overflow-hidden rounded-[22px] border border-[#DDD8CB] bg-[#FAF9F4] shadow-[0_34px_84px_-20px_rgba(11,34,27,0.46),0_4px_18px_-4px_rgba(11,34,27,0.16)]",
+              "relative z-10 flex max-h-[88vh] w-[95vw] sm:w-[80vw] flex-col overflow-hidden rounded-[22px] border border-[#DDD8CB] bg-[#FAF9F4] shadow-[0_34px_84px_-20px_rgba(11,34,27,0.46),0_4px_18px_-4px_rgba(11,34,27,0.16)]",
               widthClass
             )}
           >

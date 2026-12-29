@@ -1435,7 +1435,7 @@ function CollegesContent() {
         open={Boolean(editingDeal)}
         onClose={() => setEditingDeal(null)}
         title="Edit College Deal"
-        maxWidth="max-w-2xl"
+        maxWidth="max-w-[95vw] sm:max-w-[80vw]"
       >
         {editingDeal && (
           <form
@@ -1618,7 +1618,7 @@ function CollegesContent() {
         open={Boolean(editingBatch)}
         onClose={() => setEditingBatch(null)}
         title="Edit Training Batch"
-        maxWidth="max-w-2xl"
+        maxWidth="max-w-[95vw] sm:max-w-[80vw]"
       >
         {editingBatch && (
           <form
@@ -1712,7 +1712,7 @@ function CollegesContent() {
         open={Boolean(editingYoY)}
         onClose={() => setEditingYoY(null)}
         title="Edit YoY Renewal Record"
-        maxWidth="max-w-2xl"
+        maxWidth="max-w-[95vw] sm:max-w-[80vw]"
       >
         {editingYoY && (
           <form
@@ -1880,7 +1880,7 @@ function CollegesContent() {
             ? `${activityDeal.department} • ${activityDeal.city} • ${activityDeal.contactName}`
             : ""
         }
-        maxWidth="max-w-2xl"
+        maxWidth="max-w-[95vw] sm:max-w-[80vw]"
       >
         {activityDeal && (
           <div className="space-y-5">

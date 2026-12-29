@@ -445,7 +445,7 @@ export default function CorporatePage() {
       )}
 
       {/* Edit Corporate Deal Modal */}
-      <GlassModal open={Boolean(editing)} onClose={() => setEditing(null)} title="Edit Corporate Deal" maxWidth="max-w-2xl">
+      <GlassModal open={Boolean(editing)} onClose={() => setEditing(null)} title="Edit Corporate Deal">
         {editing && (
           <form
             onSubmit={(e) => {

@@ -476,7 +476,7 @@ export default function ClientProjectsPage() {
       )}
 
       {/* Edit Project Modal */}
-      <GlassModal open={Boolean(editing)} onClose={() => setEditing(null)} title="Edit Client Project" maxWidth="max-w-2xl">
+      <GlassModal open={Boolean(editing)} onClose={() => setEditing(null)} title="Edit Client Project">
         {editing && (
           <form
             onSubmit={(e) => {
