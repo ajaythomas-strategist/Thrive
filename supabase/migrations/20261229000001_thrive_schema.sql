@@ -359,43 +359,10 @@ create policy "financial_entries_restricted" on public.financial_entries
   with check (public.can_view_financials());
 
 -- ============================================================================
--- SEED DEFAULT SETTINGS & MASTER CATALOGS (NO DUMMY DEALS/TRANSACTIONS)
+-- SEED DEFAULT SETTINGS & CORE PIPELINE STAGES (NO DUMMY DATA)
 -- ============================================================================
 
 insert into public.workspace_settings (id) values ('default')
-on conflict (id) do nothing;
-
-insert into public.courses_master (id, name, code, category, default_duration_hours, default_fee, color) values
-  ('crs-excel', 'Advanced Excel & MIS', 'EXL-201', 'Office', 24, 4500, '#174C3C'),
-  ('crs-pbi', 'Power BI Mastery', 'PBI-301', 'BI & Visualization', 32, 8500, '#D5A642'),
-  ('crs-sql', 'SQL for Data Analytics', 'SQL-202', 'Analytics', 28, 6500, '#268C83'),
-  ('crs-py', 'Python & Pandas Analytics', 'PYT-305', 'Programming', 36, 9500, '#1E2C27'),
-  ('crs-auto', 'Reports Automation Suite', 'AUT-401', 'Automation', 20, 11000, '#2B7A78'),
-  ('crs-tab', 'Tableau Visual Analytics', 'TAB-210', 'BI & Visualization', 24, 7800, '#D97745'),
-  ('crs-boot', 'Data Analytics Bootcamp', 'DAB-500', 'Analytics', 90, 18500, '#174C3C')
-on conflict (id) do nothing;
-
-insert into public.departments_master (id, name, short_code) values
-  ('d-cse', 'Computer Science (CSE)', 'CSE'),
-  ('d-it', 'Information Technology', 'IT'),
-  ('d-com', 'Commerce & Accounting', 'Commerce'),
-  ('d-mba', 'MBA / Management', 'MBA'),
-  ('d-bba', 'BBA', 'BBA'),
-  ('d-ece', 'Electronics (ECE)', 'ECE'),
-  ('d-ds', 'Data Science & AI', 'DS'),
-  ('d-mech', 'Mechanical Engineering', 'MECH')
-on conflict (id) do nothing;
-
-insert into public.channels_master (id, name, color, type) values
-  ('ch-ig', 'Instagram', '#D97745', 'Social'),
-  ('ch-li', 'LinkedIn', '#268C83', 'Social'),
-  ('ch-yt', 'YouTube', '#B85C5C', 'Social'),
-  ('ch-meta', 'Meta Ads', '#174C3C', 'Paid'),
-  ('ch-gads', 'Google Ads', '#2B7A78', 'Paid'),
-  ('ch-wa', 'WhatsApp', '#1E6B52', 'Outbound'),
-  ('ch-out', 'College Outreach', '#D5A642', 'Outbound'),
-  ('ch-em', 'Email Campaigns', '#1E2C27', 'Outbound'),
-  ('ch-evt', 'Seminars & Workshops', '#D97745', 'Events')
 on conflict (id) do nothing;
 
 insert into public.course_lead_stages (id, key, label, color, is_enrolled, is_negative, sort_order) values

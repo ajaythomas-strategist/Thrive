@@ -173,8 +173,13 @@ export default function DashboardPage() {
 
         <div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:pr-44 xl:pr-52">
           <div>
-            <p className="mb-1 text-[11px] font-semibold tracking-[0.07em] text-[#75847B] uppercase">
-              Monday, 28 Dec 2026
+            <p className="mb-1 text-[11px] font-semibold tracking-[0.07em] text-[#75847B] uppercase" suppressHydrationWarning>
+              {new Date().toLocaleDateString("en-IN", {
+                weekday: "long",
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
             </p>
             <h1 className="text-2xl font-semibold tracking-[-0.03em] text-[#1E2C27] sm:text-[30px]">
               Welcome back, {activeUser.name.split(" ")[0]}
@@ -576,7 +581,13 @@ export default function DashboardPage() {
               <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#1E2C27]">
                 Today&rsquo;s Planner
               </h2>
-              <p className="text-[12px] text-[#75847B]">Monday, Dec 28</p>
+              <p className="text-[12px] text-[#75847B]" suppressHydrationWarning>
+                {new Date().toLocaleDateString("en-IN", {
+                  weekday: "long",
+                  month: "short",
+                  day: "numeric",
+                })}
+              </p>
             </div>
             <Link href="/work?tab=calendar">
               <Button variant="secondary" size="xs">

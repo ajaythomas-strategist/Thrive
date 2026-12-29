@@ -56,7 +56,14 @@ const SYNC_TABLES: [keyof ThriveStoreData, JsonbTable][] = [
   ["socialContent", "social_content"],
 ];
 
-const STORAGE_KEY = "thrive-store-v5";
+const STORAGE_KEY = "thrive-store-v6";
+const LEGACY_STORAGE_KEYS = [
+  "thrive-store-v1",
+  "thrive-store-v2",
+  "thrive-store-v3",
+  "thrive-store-v4",
+  "thrive-store-v5",
+];
 
 export const ALL_SEGMENTS: SegmentKey[] = [
   "work",
@@ -407,6 +414,13 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     mountedRef.current = true;
+    // Purge legacy cached keys so old dummy data never flashes or persists
+    try {
+      LEGACY_STORAGE_KEYS.forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // ignore storage errors
+    }
+
     // 1. Load local cache immediately and mark hydrated so UI never blocks on network
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -873,7 +887,7 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
       update((p) => ({
         ...p,
         collegeDeals: p.collegeDeals.map((d) =>
-          d.id === id ? { ...d, stage, lastUpdated: "2026-12-28" } : d
+          d.id === id ? { ...d, stage, lastUpdated: new Date().toISOString().slice(0, 10) } : d
         ),
       })),
     addCollegeBatch: (batch) =>
