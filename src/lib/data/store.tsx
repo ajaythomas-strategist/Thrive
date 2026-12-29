@@ -83,15 +83,15 @@ function normalizeTeam(team: TeamMember[]): TeamMember[] {
 
 const GUEST_USER: TeamMember = {
   id: "guest",
-  name: "Guest",
+  name: "Signed Out",
   email: "",
-  role: "admin",
-  title: "Workspace",
+  role: "member",
+  title: "Please sign in",
   avatarInitials: "TH",
-  avatarColor: "#174C3C",
-  segments: [...ALL_SEGMENTS],
-  canViewFinancials: true,
-  active: true,
+  avatarColor: "#75847B",
+  segments: [],
+  canViewFinancials: false,
+  active: false,
 };
 
 export type SyncStatus = "local" | "syncing" | "live" | "setup_needed";

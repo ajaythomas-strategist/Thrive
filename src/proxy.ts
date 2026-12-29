@@ -7,11 +7,19 @@ export async function proxy(request: NextRequest) {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   if (!isConfigured) return supabaseResponse;
 
-  // Skip network round-trip to Supabase Auth when no session cookie exists
+  const isLoginPath = request.nextUrl.pathname.startsWith("/login");
   const hasAuthCookie = request.cookies
     .getAll()
     .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
-  if (!hasAuthCookie) return supabaseResponse;
+
+  // Protect all workspace routes: redirect unauthenticated visitors straight to /login
+  if (!hasAuthCookie) {
+    if (isLoginPath) return supabaseResponse;
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    return NextResponse.redirect(loginUrl);
+  }
 
   const supabase = createServerClient(url, anonKey, {
     cookies: {
@@ -30,8 +38,23 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Refresh auth session cookie if present
-  await supabase.auth.getUser();
+  // Refresh & validate auth session cookie
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user && !isLoginPath) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    const redirectRes = NextResponse.redirect(loginUrl);
+    // Clear invalid/stale auth cookies so browser doesn't loop
+    request.cookies
+      .getAll()
+      .filter((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"))
+      .forEach((c) => redirectRes.cookies.delete(c.name));
+    return redirectRes;
+  }
 
   return supabaseResponse;
 }

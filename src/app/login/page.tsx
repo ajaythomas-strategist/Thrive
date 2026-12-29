@@ -25,6 +25,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 import { useThrive } from "@/lib/data/store";
 import { EASE_PREMIUM, SPRING_SNAPPY } from "@/components/motion/primitives";
 import { cn } from "@/lib/utils";
@@ -289,13 +290,15 @@ export default function LoginPage() {
             </div>
           </Link>
 
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E2D6] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#55665D] shadow-[0_1px_2px_rgba(23,44,39,0.03)] transition-all hover:border-[#CFC9B8] hover:text-[#174C3C]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Workspace
-          </Link>
+          {(authEmail || !getSupabaseConfig().isConfigured) && (
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E2D6] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#55665D] shadow-[0_1px_2px_rgba(23,44,39,0.03)] transition-all hover:border-[#CFC9B8] hover:text-[#174C3C]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Workspace
+            </Link>
+          )}
         </div>
 
         {/* Center Auth Form */}
