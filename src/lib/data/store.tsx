@@ -196,46 +196,73 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
         // ignore corrupted storage
       }
 
-      // 2. If Supabase user is signed in, hydrate live PostgreSQL data
+      // 2. Subscribe to Supabase auth state changes so Sign In / Sign Out update IMMEDIATELY
       const sb = createClient();
+      let unsubscribe: (() => void) | undefined;
+
+      const syncForUser = async (userId: string, email: string | null) => {
+        if (!active) return;
+        setAuthEmail(email);
+        setSyncStatus("syncing");
+        const result = await loadAllFromSupabase();
+        if (!active) return;
+        if (result.ok && result.patch) {
+          liveRef.current = true;
+          setSyncStatus("live");
+          setData((prev) => {
+            const merged = {
+              ...prev,
+              ...result.patch,
+              activeUserId: userId,
+            };
+            prevSyncRef.current = merged;
+            return merged;
+          });
+        } else if (result.needsSetup) {
+          setSyncStatus("setup_needed");
+        } else {
+          setSyncStatus("local");
+        }
+      };
+
       if (sb) {
         try {
           const {
             data: { user },
           } = await sb.auth.getUser();
           if (user && active) {
-            setAuthEmail(user.email ?? null);
-            setSyncStatus("syncing");
-            const result = await loadAllFromSupabase();
-            if (!active) return;
-            if (result.ok && result.patch) {
-              liveRef.current = true;
-              setSyncStatus("live");
-              setData((prev) => {
-                const merged = {
-                  ...prev,
-                  ...result.patch,
-                  activeUserId: user.id,
-                };
-                prevSyncRef.current = merged;
-                return merged;
-              });
-            } else if (result.needsSetup) {
-              setSyncStatus("setup_needed");
-            } else {
-              setSyncStatus("local");
-            }
+            await syncForUser(user.id, user.email ?? null);
           }
         } catch {
           if (active) setSyncStatus("local");
         }
+
+        const { data: listener } = sb.auth.onAuthStateChange(
+          async (_event: string, session: { user?: { id: string; email?: string } } | null) => {
+            if (!active) return;
+            if (session?.user) {
+              await syncForUser(session.user.id, session.user.email ?? null);
+            } else {
+              liveRef.current = false;
+              prevSyncRef.current = null;
+              setAuthEmail(null);
+              setSyncStatus("local");
+            }
+          }
+        );
+        unsubscribe = () => listener.subscription.unsubscribe();
       }
 
       if (active) setHydrated(true);
+      return unsubscribe;
     };
-    void bootstrap();
+    let cleanup: (() => void) | undefined;
+    void bootstrap().then((fn) => {
+      cleanup = fn;
+    });
     return () => {
       active = false;
+      cleanup?.();
     };
   }, []);
 

@@ -416,7 +416,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
 
               <div className="flex items-center gap-2 sm:gap-2.5">
-                {/* Supabase Sync / Sign In Pill */}
+                {/* Supabase Sync / Sign In / Sign Out Pill */}
                 {syncStatus === "live" ? (
                   <span
                     title={`Synced live to Supabase (${authEmail})`}
@@ -432,6 +432,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   >
                     <Database className="h-3.5 w-3.5" />
                     Run SQL Setup
+                  </span>
+                ) : authEmail ? (
+                  <span
+                    title={`Signed in as ${authEmail}`}
+                    className="hidden items-center gap-1.5 rounded-full bg-[#E6F2F0] px-3 py-1.5 text-[11.5px] font-semibold text-[#1D6D66] lg:inline-flex"
+                  >
+                    {authEmail.split("@")[0]}
                   </span>
                 ) : (
                   <Link
@@ -610,18 +617,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               );
                             })}
                           </div>
-                          {authEmail && (
+                          {authEmail ? (
                             <button
                               type="button"
                               onClick={async () => {
                                 await signOut();
                                 setUserMenuOpen(false);
                               }}
-                              className="mt-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E8E5DA] bg-[#FAF9F4] py-2 text-xs font-semibold text-[#944444] transition-colors hover:bg-[#F8ECEC]"
+                              className="mt-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#F0D7D7] bg-[#F8ECEC] py-2 text-xs font-semibold text-[#944444] transition-colors hover:bg-[#F0D7D7]"
                             >
                               <LogOut className="h-3.5 w-3.5" />
                               Sign Out ({authEmail.split("@")[0]})
                             </button>
+                          ) : (
+                            <Link
+                              href="/login"
+                              onClick={() => setUserMenuOpen(false)}
+                              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#174C3C] py-2 text-xs font-semibold text-white transition-colors hover:bg-[#10372B]"
+                            >
+                              <LogIn className="h-3.5 w-3.5" />
+                              Sign In / Create Account
+                            </Link>
                           )}
                         </motion.div>
                       </>
