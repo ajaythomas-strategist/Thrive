@@ -74,7 +74,7 @@ begin
   end if;
 
   insert into public.profiles (
-    id, email, name, role, title, avatar_initials, avatar_color, can_view_financials
+    id, email, name, role, title, avatar_initials, avatar_color, segments, can_view_financials
   ) values (
     new.id::text,
     new.email,
@@ -83,6 +83,7 @@ begin
     case when user_count = 0 then 'Workspace Admin' else 'Team Member' end,
     initials,
     case when user_count = 0 then '#174C3C' else '#268C83' end,
+    '["work","colleges","courses","projects","corporate","marketing"]'::jsonb,
     case when user_count = 0 then true else false end
   )
   on conflict (id) do nothing;
@@ -90,6 +91,13 @@ begin
   return new;
 end;
 $$;
+
+-- Ensure any existing admin always has full access to all segments and financials
+update public.profiles
+set
+  segments = '["work","colleges","courses","projects","corporate","marketing"]'::jsonb,
+  can_view_financials = true
+where role = 'admin';
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created

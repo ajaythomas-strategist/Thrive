@@ -6,6 +6,7 @@ import type {
   ThriveStoreData,
   WorkspaceSettings,
   TeamMember,
+  SegmentKey,
   CourseMaster,
   DepartmentMaster,
   ChannelMaster,
@@ -55,7 +56,43 @@ const SYNC_TABLES: [keyof ThriveStoreData, JsonbTable][] = [
   ["socialContent", "social_content"],
 ];
 
-const STORAGE_KEY = "thrive-store-v4";
+const STORAGE_KEY = "thrive-store-v5";
+
+export const ALL_SEGMENTS: SegmentKey[] = [
+  "work",
+  "colleges",
+  "courses",
+  "projects",
+  "corporate",
+  "marketing",
+];
+
+function normalizeTeam(team: TeamMember[]): TeamMember[] {
+  return team
+    .filter(
+      (m) =>
+        m.id !== "u-admin" &&
+        m.email.toLowerCase() !== "admin@thriveanalytics.in"
+    )
+    .map((m) =>
+      m.role === "admin"
+        ? { ...m, segments: [...ALL_SEGMENTS], canViewFinancials: true }
+        : m
+    );
+}
+
+const GUEST_USER: TeamMember = {
+  id: "guest",
+  name: "Guest",
+  email: "",
+  role: "admin",
+  title: "Workspace",
+  avatarInitials: "TH",
+  avatarColor: "#174C3C",
+  segments: [...ALL_SEGMENTS],
+  canViewFinancials: true,
+  active: true,
+};
 
 export type SyncStatus = "local" | "syncing" | "live" | "setup_needed";
 
@@ -190,10 +227,18 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
         liveRef.current = true;
         setSyncStatus("live");
         setData((prev) => {
+          const nextTeam =
+            result.patch?.team && result.patch.team.length > 0
+              ? normalizeTeam(result.patch.team)
+              : normalizeTeam(prev.team);
           const merged = {
             ...prev,
             ...result.patch,
-            activeUserId: userId,
+            team: nextTeam,
+            activeUserId:
+              nextTeam.some((m) => m.id === userId)
+                ? userId
+                : nextTeam[0]?.id ?? "",
           };
           prevSyncRef.current = merged;
           return merged;
@@ -254,9 +299,15 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
         if (parsed && parsed.settings && Array.isArray(parsed.team)) {
           queueMicrotask(() => {
             if (!mountedRef.current) return;
+            const cleanedTeam = normalizeTeam(parsed.team);
             setData({
               ...INITIAL_STORE_DATA,
               ...parsed,
+              team: cleanedTeam,
+              activeUserId:
+                parsed.activeUserId && parsed.activeUserId !== "u-admin"
+                  ? parsed.activeUserId
+                  : cleanedTeam[0]?.id ?? "",
               courseLeadStages:
                 Array.isArray(parsed.courseLeadStages) && parsed.courseLeadStages.length > 0
                   ? parsed.courseLeadStages
@@ -362,7 +413,9 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
   }, [data, hydrated]);
 
   const activeUser =
-    data.team.find((m) => m.id === data.activeUserId) ?? data.team[0];
+    data.team.find((m) => m.id === data.activeUserId) ??
+    data.team[0] ??
+    GUEST_USER;
   const isAdmin = activeUser.role === "admin";
   const canViewFinancials = isAdmin || activeUser.canViewFinancials;
 
@@ -412,7 +465,12 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
           ...p,
           team: p.team.map((m) => {
             if (m.id !== memberId) return m;
-            const next = { ...m, role, canViewFinancials: role === "admin" ? true : m.canViewFinancials };
+            const next = {
+              ...m,
+              role,
+              segments: role === "admin" ? [...ALL_SEGMENTS] : m.segments,
+              canViewFinancials: role === "admin" ? true : m.canViewFinancials,
+            };
             if (liveRef.current) syncApiRef.current?.sbSyncProfile(next);
             return next;
           }),
@@ -422,21 +480,50 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
           ...p,
           team: p.team.map((m) => {
             if (m.id !== memberId) return m;
-            const next = { ...m, ...patch };
+            const role = patch.role ?? m.role;
+            const next = {
+              ...m,
+              ...patch,
+              role,
+              segments:
+                role === "admin"
+                  ? [...ALL_SEGMENTS]
+                  : patch.segments ?? m.segments,
+              canViewFinancials:
+                role === "admin"
+                  ? true
+                  : patch.canViewFinancials ?? m.canViewFinancials,
+            };
             if (liveRef.current) syncApiRef.current?.sbSyncProfile(next);
             return next;
           }),
         })),
       deleteTeamMember: (memberId) =>
-        update((p) => ({
-          ...p,
-          team: p.team.filter((m) => m.id !== memberId),
-        })),
+        update((p) => {
+          if (liveRef.current) syncApiRef.current?.sbDeleteProfile(memberId);
+          const nextTeam = p.team.filter((m) => m.id !== memberId);
+          return {
+            ...p,
+            team: nextTeam,
+            activeUserId:
+              p.activeUserId === memberId ? nextTeam[0]?.id ?? "" : p.activeUserId,
+          };
+        }),
       addTeamMember: (member) =>
-        update((p) => ({
-          ...p,
-          team: [...p.team, { ...member, id: uid("u") }],
-        })),
+        update((p) => {
+          const isAdminRole = member.role === "admin";
+          const nextMember: TeamMember = {
+            ...member,
+            id: uid("u"),
+            segments: isAdminRole ? [...ALL_SEGMENTS] : member.segments,
+            canViewFinancials: isAdminRole ? true : member.canViewFinancials,
+          };
+          return {
+            ...p,
+            team: [...p.team, nextMember],
+            activeUserId: p.activeUserId || nextMember.id,
+          };
+        }),
       addCourseMaster: (course) =>
         update((p) => {
           const row = { ...course, id: uid("crs") };

@@ -589,7 +589,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             Test Admin vs Member financial visibility live.
                           </p>
                           <div className="space-y-1">
-                            {data.team.map((m) => {
+                            {data.team.length === 0 ? (
+                              <p className="rounded-xl bg-[#F7F5EF] px-3 py-2.5 text-center text-[11px] text-[#75847B]">
+                                No team profiles yet.
+                              </p>
+                            ) : (
+                              data.team.map((m) => {
                               const selected = m.id === activeUser.id;
                               return (
                                 <button
@@ -628,7 +633,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                   </div>
                                 </button>
                               );
-                            })}
+                            })
+                            )}
                           </div>
                           {authEmail ? (
                             <button

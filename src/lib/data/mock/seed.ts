@@ -9,21 +9,8 @@ export const INITIAL_STORE_DATA: ThriveStoreData = {
     defaultDailyWorkStartHour: 8,
     defaultDailyWorkEndHour: 20,
   },
-  activeUserId: "u-admin",
-  team: [
-    {
-      id: "u-admin",
-      name: "Admin",
-      email: "admin@thriveanalytics.in",
-      role: "admin",
-      title: "Workspace Admin",
-      avatarInitials: "AD",
-      avatarColor: "#174C3C",
-      segments: ["work", "colleges", "courses", "projects", "corporate", "marketing"],
-      canViewFinancials: true,
-      active: true,
-    },
-  ],
+  activeUserId: "",
+  team: [],
 
   coursesMaster: [
     {

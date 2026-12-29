@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { ShieldCheck, Lock, Eye, Plus, Users } from "lucide-react";
+import { ShieldCheck, Lock, Eye, Plus, Users, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { useThrive } from "@/lib/data/store";
+import { ALL_SEGMENTS, useThrive } from "@/lib/data/store";
+import type { SegmentKey } from "@/types/domain";
 import { SEGMENT_META, cn } from "@/lib/utils";
 import { GlassModal, PageShell } from "@/components/motion/primitives";
 import {
@@ -26,6 +27,7 @@ export default function TeamPage() {
     toggleMemberFinancialAccess,
     updateMemberRole,
     addTeamMember,
+    deleteTeamMember,
   } = useThrive();
 
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -33,7 +35,14 @@ export default function TeamPage() {
   const [email, setEmail] = useState("");
   const [title, setTitle] = useState("Marketing Executive");
   const [role, setRole] = useState<"admin" | "member">("member");
+  const [segments, setSegments] = useState<SegmentKey[]>(["colleges", "marketing"]);
   const [canFin, setCanFin] = useState(false);
+
+  const toggleSeg = (seg: SegmentKey) => {
+    setSegments((prev) =>
+      prev.includes(seg) ? prev.filter((s) => s !== seg) : [...prev, seg]
+    );
+  };
 
   const handleInvite = (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,6 +50,7 @@ export default function TeamPage() {
     const parts = name.trim().split(" ");
     const initials = (parts[0][0] + (parts[1]?.[0] ?? parts[0][1] ?? "")).toUpperCase();
     const palette = ["#174C3C", "#268C83", "#2B7A78", "#D5A642", "#D97745", "#B85C5C"];
+    const isAdminRole = role === "admin";
     addTeamMember({
       name: name.trim(),
       email: email.trim(),
@@ -48,14 +58,16 @@ export default function TeamPage() {
       role,
       avatarInitials: initials,
       avatarColor: palette[data.team.length % palette.length],
-      segments: ["colleges", "marketing"],
-      canViewFinancials: role === "admin" ? true : canFin,
+      segments: isAdminRole ? [...ALL_SEGMENTS] : segments.length > 0 ? segments : ["work"],
+      canViewFinancials: isAdminRole ? true : canFin,
       active: true,
     });
     setName("");
     setEmail("");
+    setSegments(["colleges", "marketing"]);
+    setCanFin(false);
     setInviteOpen(false);
-    toast.success("Team member added (live Supabase invites in Phase 4)");
+    toast.success("Team member added");
   };
 
   return (
@@ -80,11 +92,21 @@ export default function TeamPage() {
       )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {data.team.length === 0 && (
+          <GlassCard className="col-span-full py-12 text-center">
+            <Users className="mx-auto h-7 w-7 text-[#93A098]" />
+            <p className="mt-2.5 text-sm font-semibold text-[#1E2C27]">No team members yet</p>
+            <p className="mt-1 text-xs text-[#75847B]">
+              Sign in to sync workspace profiles or add a team member above.
+            </p>
+          </GlassCard>
+        )}
         {data.team.map((m) => {
           const openTasks = data.tasks.filter(
             (t) => t.assigneeId === m.id && t.status !== "done"
           ).length;
           const isCurrent = m.id === activeUser.id;
+          const displaySegments = m.role === "admin" ? ALL_SEGMENTS : m.segments;
           return (
             <GlassCard
               key={m.id}
@@ -115,7 +137,7 @@ export default function TeamPage() {
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {m.segments.map((s) => (
+                {displaySegments.map((s) => (
                   <Badge key={s} className={cn(SEGMENT_META[s].badgeBg, SEGMENT_META[s].badgeText)}>
                     {SEGMENT_META[s].short}
                   </Badge>
@@ -181,7 +203,15 @@ export default function TeamPage() {
                     <Select
                       className="w-24 py-1 text-[11px]"
                       value={m.role}
-                      onChange={(e) => updateMemberRole(m.id, e.target.value as "admin" | "member")}
+                      onChange={(e) => {
+                        const nextRole = e.target.value as "admin" | "member";
+                        updateMemberRole(m.id, nextRole);
+                        toast.success(
+                          nextRole === "admin"
+                            ? `${m.name} now has full Admin access to all segments`
+                            : `${m.name} changed to Member`
+                        );
+                      }}
                     >
                       <option value="admin">Admin</option>
                       <option value="member">Member</option>
@@ -197,6 +227,20 @@ export default function TeamPage() {
                   >
                     {isCurrent ? "Active" : "Preview"}
                   </Button>
+                  {isAdmin && !isCurrent && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteTeamMember(m.id);
+                        toast.success(`Removed ${m.name}`);
+                      }}
+                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#93A098] transition-colors hover:bg-[#F8ECEC] hover:text-[#B85C5C]"
+                      title={`Remove ${m.name}`}
+                      aria-label={`Remove ${m.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
               </div>
@@ -224,16 +268,47 @@ export default function TeamPage() {
               </Select>
             </Field>
           </div>
-          {role === "member" && (
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-900">
-              <input
-                type="checkbox"
-                checked={canFin}
-                onChange={(e) => setCanFin(e.target.checked)}
-                className="h-4 w-4 accent-emerald-600"
-              />
-              Allow this specified member to view Payments, Expenses &amp; Total Profit
-            </label>
+          {role === "admin" ? (
+            <div className="rounded-xl bg-[#E9F3EA] p-3 text-xs font-semibold text-[#174C3C]">
+              Admins automatically receive full access to all 6 segments and financials.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <span className="block text-[10.5px] font-semibold tracking-[0.055em] text-[#5C6D64] uppercase">
+                  Allowed Segments
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {ALL_SEGMENTS.map((seg) => {
+                    const selected = segments.includes(seg);
+                    return (
+                      <button
+                        key={seg}
+                        type="button"
+                        onClick={() => toggleSeg(seg)}
+                        className={cn(
+                          "cursor-pointer rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-colors",
+                          selected
+                            ? "border-[#174C3C] bg-[#174C3C] text-white"
+                            : "border-[#E2DDD0] bg-white text-[#5C6D64] hover:border-[#174C3C]/40"
+                        )}
+                      >
+                        {SEGMENT_META[seg].short}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-900">
+                <input
+                  type="checkbox"
+                  checked={canFin}
+                  onChange={(e) => setCanFin(e.target.checked)}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                Allow this specified member to view Payments, Expenses &amp; Total Profit
+              </label>
+            </div>
           )}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setInviteOpen(false)}>Cancel</Button>

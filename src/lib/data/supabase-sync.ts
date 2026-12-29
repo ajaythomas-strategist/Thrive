@@ -2,12 +2,22 @@ import { createClient } from "@/lib/supabase/client";
 import type {
   ThriveStoreData,
   TeamMember,
+  SegmentKey,
   WorkspaceSettings,
   CourseMaster,
   DepartmentMaster,
   ChannelMaster,
   LeadStageMaster,
 } from "@/types/domain";
+
+const ALL_SEGMENTS: SegmentKey[] = [
+  "work",
+  "colleges",
+  "courses",
+  "projects",
+  "corporate",
+  "marketing",
+];
 
 export type JsonbTable =
   | "internal_projects"
@@ -107,20 +117,31 @@ async function _loadAllFromSupabase(): Promise<{
   const patch: Partial<ThriveStoreData> = {};
 
   if (profilesRes.data && profilesRes.data.length > 0) {
-    patch.team = (profilesRes.data as Record<string, unknown>[]).map((p) => ({
-      id: String(p.id),
-      email: String(p.email),
-      name: String(p.name),
-      role: p.role === "admin" ? "admin" : "member",
-      title: String(p.title ?? "Team Member"),
-      avatarInitials: String(p.avatar_initials ?? "TM"),
-      avatarColor: String(p.avatar_color ?? "#268C83"),
-      segments: Array.isArray(p.segments)
-        ? (p.segments as TeamMember["segments"])
-        : ["work", "colleges", "courses", "projects", "corporate", "marketing"],
-      canViewFinancials: Boolean(p.can_view_financials),
-      active: Boolean(p.active),
-    }));
+    patch.team = (profilesRes.data as Record<string, unknown>[])
+      .filter(
+        (p) =>
+          String(p.id) !== "u-admin" &&
+          String(p.email).toLowerCase() !== "admin@thriveanalytics.in"
+      )
+      .map((p) => {
+        const isAdminRole = p.role === "admin";
+        return {
+          id: String(p.id),
+          email: String(p.email),
+          name: String(p.name),
+          role: isAdminRole ? "admin" : "member",
+          title: String(p.title ?? "Team Member"),
+          avatarInitials: String(p.avatar_initials ?? "TM"),
+          avatarColor: String(p.avatar_color ?? "#268C83"),
+          segments: isAdminRole
+            ? [...ALL_SEGMENTS]
+            : Array.isArray(p.segments)
+            ? (p.segments as TeamMember["segments"])
+            : [...ALL_SEGMENTS],
+          canViewFinancials: isAdminRole ? true : Boolean(p.can_view_financials),
+          active: Boolean(p.active),
+        };
+      });
   }
 
   if (settingsRes.data) {
@@ -237,17 +258,25 @@ export function sbSyncSettings(settings: WorkspaceSettings) {
 export function sbSyncProfile(m: TeamMember) {
   const sb = createClient();
   if (!sb) return;
+  const isAdminRole = m.role === "admin";
   void sb
     .from("profiles")
     .update({
       name: m.name,
       role: m.role,
       title: m.title,
-      can_view_financials: m.canViewFinancials,
+      segments: isAdminRole ? [...ALL_SEGMENTS] : m.segments,
+      can_view_financials: isAdminRole ? true : m.canViewFinancials,
       active: m.active,
       updated_at: new Date().toISOString(),
     })
     .eq("id", m.id);
+}
+
+export function sbDeleteProfile(id: string) {
+  const sb = createClient();
+  if (!sb) return;
+  void sb.from("profiles").delete().eq("id", id);
 }
 
 export function sbUpsertCourse(c: CourseMaster) {
