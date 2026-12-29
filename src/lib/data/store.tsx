@@ -34,8 +34,43 @@ import type {
   ContentStage,
 } from "@/types/domain";
 import { uid } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import {
+  loadAllFromSupabase,
+  sbDeleteChannel,
+  sbDeleteCourse,
+  sbDeleteDept,
+  sbDeleteLeadStage,
+  sbDeleteRow,
+  sbSyncProfile,
+  sbSyncSettings,
+  sbUpsertChannel,
+  sbUpsertCourse,
+  sbUpsertDept,
+  sbUpsertLeadStage,
+  sbUpsertRow,
+  type JsonbTable,
+} from "@/lib/data/supabase-sync";
+
+const SYNC_TABLES: [keyof ThriveStoreData, JsonbTable][] = [
+  ["internalProjects", "internal_projects"],
+  ["tasks", "tasks"],
+  ["calendarEvents", "calendar_events"],
+  ["collegeDeals", "college_deals"],
+  ["collegeBatches", "college_batches"],
+  ["yoyRenewals", "yoy_renewals"],
+  ["courseBatches", "course_batches"],
+  ["courseLeads", "course_leads"],
+  ["clientProjects", "client_projects"],
+  ["corporateDeals", "corporate_deals"],
+  ["financialEntries", "financial_entries"],
+  ["campaigns", "campaigns"],
+  ["socialContent", "social_content"],
+];
 
 const STORAGE_KEY = "thrive-store-v4";
+
+export type SyncStatus = "local" | "syncing" | "live" | "setup_needed";
 
 interface ThriveContextValue {
   data: ThriveStoreData;
@@ -43,6 +78,9 @@ interface ThriveContextValue {
   canViewFinancials: boolean;
   isAdmin: boolean;
   hydrated: boolean;
+  syncStatus: SyncStatus;
+  authEmail: string | null;
+  signOut: () => Promise<void>;
   // User / settings / masters
   setActiveUser: (userId: string) => void;
   updateSettings: (patch: Partial<WorkspaceSettings>) => void;
@@ -128,36 +166,86 @@ const ThriveContext = createContext<ThriveContextValue | null>(null);
 export function ThriveProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<ThriveStoreData>(INITIAL_STORE_DATA);
   const [hydrated, setHydrated] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("local");
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const liveRef = React.useRef(false);
+  const prevSyncRef = React.useRef<ThriveStoreData | null>(null);
 
   useEffect(() => {
     let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
+    const bootstrap = async () => {
+      // 1. Load local cache immediately for instant render
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as ThriveStoreData;
           if (parsed && parsed.settings && Array.isArray(parsed.team)) {
-            // Backfill newly introduced masters seamlessly for existing localStorage users
-            setData({
-              ...INITIAL_STORE_DATA,
-              ...parsed,
-              courseLeadStages:
-                Array.isArray(parsed.courseLeadStages) && parsed.courseLeadStages.length > 0
-                  ? parsed.courseLeadStages
-                  : INITIAL_STORE_DATA.courseLeadStages,
-            });
+            if (active) {
+              setData({
+                ...INITIAL_STORE_DATA,
+                ...parsed,
+                courseLeadStages:
+                  Array.isArray(parsed.courseLeadStages) && parsed.courseLeadStages.length > 0
+                    ? parsed.courseLeadStages
+                    : INITIAL_STORE_DATA.courseLeadStages,
+              });
+            }
           }
         }
       } catch {
         // ignore corrupted storage
-      } finally {
-        setHydrated(true);
       }
-    });
+
+      // 2. If Supabase user is signed in, hydrate live PostgreSQL data
+      const sb = createClient();
+      if (sb) {
+        try {
+          const {
+            data: { user },
+          } = await sb.auth.getUser();
+          if (user && active) {
+            setAuthEmail(user.email ?? null);
+            setSyncStatus("syncing");
+            const result = await loadAllFromSupabase();
+            if (!active) return;
+            if (result.ok && result.patch) {
+              liveRef.current = true;
+              setSyncStatus("live");
+              setData((prev) => {
+                const merged = {
+                  ...prev,
+                  ...result.patch,
+                  activeUserId: user.id,
+                };
+                prevSyncRef.current = merged;
+                return merged;
+              });
+            } else if (result.needsSetup) {
+              setSyncStatus("setup_needed");
+            } else {
+              setSyncStatus("local");
+            }
+          }
+        } catch {
+          if (active) setSyncStatus("local");
+        }
+      }
+
+      if (active) setHydrated(true);
+    };
+    void bootstrap();
     return () => {
       active = false;
     };
+  }, []);
+
+  const signOut = useCallback(async () => {
+    const sb = createClient();
+    if (sb) await sb.auth.signOut();
+    liveRef.current = false;
+    setAuthEmail(null);
+    setSyncStatus("local");
+    setData(INITIAL_STORE_DATA);
   }, []);
 
   useEffect(() => {
@@ -167,6 +255,47 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore quota errors
     }
+
+    // Diff-sync operational tables + custom lead stages to Supabase when signed in & live
+    if (!liveRef.current) return;
+    const prev = prevSyncRef.current;
+    if (!prev) {
+      prevSyncRef.current = data;
+      return;
+    }
+
+    for (const [key, table] of SYNC_TABLES) {
+      const nextRows = (data[key] as unknown as { id: string }[]) ?? [];
+      const prevRows = (prev[key] as unknown as { id: string }[]) ?? [];
+      if (nextRows === prevRows) continue;
+
+      const prevMap = new Map(prevRows.map((r) => [r.id, r]));
+      const nextIds = new Set(nextRows.map((r) => r.id));
+
+      for (const row of nextRows) {
+        if (prevMap.get(row.id) !== row) {
+          sbUpsertRow(table, row);
+        }
+      }
+      for (const oldRow of prevRows) {
+        if (!nextIds.has(oldRow.id)) {
+          sbDeleteRow(table, oldRow.id);
+        }
+      }
+    }
+
+    if (data.courseLeadStages !== prev.courseLeadStages) {
+      const prevMap = new Map(prev.courseLeadStages.map((s) => [s.id, s]));
+      const nextIds = new Set(data.courseLeadStages.map((s) => s.id));
+      data.courseLeadStages.forEach((st, idx) => {
+        if (prevMap.get(st.id) !== st) sbUpsertLeadStage(st, idx + 1);
+      });
+      prev.courseLeadStages.forEach((st) => {
+        if (!nextIds.has(st.id)) sbDeleteLeadStage(st.id);
+      });
+    }
+
+    prevSyncRef.current = data;
   }, [data, hydrated]);
 
   const activeUser =
@@ -187,9 +316,16 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
     canViewFinancials,
     isAdmin,
     hydrated,
+    syncStatus,
+    authEmail,
+    signOut,
     setActiveUser: (userId) => update((p) => ({ ...p, activeUserId: userId })),
     updateSettings: (patch) =>
-      update((p) => ({ ...p, settings: { ...p.settings, ...patch } })),
+      update((p) => {
+        const next = { ...p.settings, ...patch };
+        if (liveRef.current) sbSyncSettings(next);
+        return { ...p, settings: next };
+      }),
     resetDemoData: () => {
       setData(INITIAL_STORE_DATA);
       try {
@@ -199,25 +335,32 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
     toggleMemberFinancialAccess: (memberId) =>
       update((p) => ({
         ...p,
-        team: p.team.map((m) =>
-          m.id === memberId && m.role !== "admin"
-            ? { ...m, canViewFinancials: !m.canViewFinancials }
-            : m
-        ),
+        team: p.team.map((m) => {
+          if (m.id !== memberId || m.role === "admin") return m;
+          const next = { ...m, canViewFinancials: !m.canViewFinancials };
+          if (liveRef.current) sbSyncProfile(next);
+          return next;
+        }),
       })),
     updateMemberRole: (memberId, role) =>
       update((p) => ({
         ...p,
-        team: p.team.map((m) =>
-          m.id === memberId
-            ? { ...m, role, canViewFinancials: role === "admin" ? true : m.canViewFinancials }
-            : m
-        ),
+        team: p.team.map((m) => {
+          if (m.id !== memberId) return m;
+          const next = { ...m, role, canViewFinancials: role === "admin" ? true : m.canViewFinancials };
+          if (liveRef.current) sbSyncProfile(next);
+          return next;
+        }),
       })),
     updateTeamMember: (memberId, patch) =>
       update((p) => ({
         ...p,
-        team: p.team.map((m) => (m.id === memberId ? { ...m, ...patch } : m)),
+        team: p.team.map((m) => {
+          if (m.id !== memberId) return m;
+          const next = { ...m, ...patch };
+          if (liveRef.current) sbSyncProfile(next);
+          return next;
+        }),
       })),
     deleteTeamMember: (memberId) =>
       update((p) => ({
@@ -230,40 +373,48 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
         team: [...p.team, { ...member, id: uid("u") }],
       })),
     addCourseMaster: (course) =>
-      update((p) => ({
-        ...p,
-        coursesMaster: [...p.coursesMaster, { ...course, id: uid("crs") }],
-      })),
+      update((p) => {
+        const row = { ...course, id: uid("crs") };
+        if (liveRef.current) sbUpsertCourse(row);
+        return { ...p, coursesMaster: [...p.coursesMaster, row] };
+      }),
     updateCourseMaster: (id, patch) =>
       update((p) => ({
         ...p,
-        coursesMaster: p.coursesMaster.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+        coursesMaster: p.coursesMaster.map((c) => {
+          if (c.id !== id) return c;
+          const next = { ...c, ...patch };
+          if (liveRef.current) sbUpsertCourse(next);
+          return next;
+        }),
       })),
     deleteCourseMaster: (id) =>
-      update((p) => ({
-        ...p,
-        coursesMaster: p.coursesMaster.filter((c) => c.id !== id),
-      })),
+      update((p) => {
+        if (liveRef.current) sbDeleteCourse(id);
+        return { ...p, coursesMaster: p.coursesMaster.filter((c) => c.id !== id) };
+      }),
     addDepartmentMaster: (dept) =>
-      update((p) => ({
-        ...p,
-        departmentsMaster: [...p.departmentsMaster, { ...dept, id: uid("d") }],
-      })),
+      update((p) => {
+        const row = { ...dept, id: uid("d") };
+        if (liveRef.current) sbUpsertDept(row);
+        return { ...p, departmentsMaster: [...p.departmentsMaster, row] };
+      }),
     deleteDepartmentMaster: (id) =>
-      update((p) => ({
-        ...p,
-        departmentsMaster: p.departmentsMaster.filter((d) => d.id !== id),
-      })),
+      update((p) => {
+        if (liveRef.current) sbDeleteDept(id);
+        return { ...p, departmentsMaster: p.departmentsMaster.filter((d) => d.id !== id) };
+      }),
     addChannelMaster: (ch) =>
-      update((p) => ({
-        ...p,
-        channelsMaster: [...p.channelsMaster, { ...ch, id: uid("ch") }],
-      })),
+      update((p) => {
+        const row = { ...ch, id: uid("ch") };
+        if (liveRef.current) sbUpsertChannel(row);
+        return { ...p, channelsMaster: [...p.channelsMaster, row] };
+      }),
     deleteChannelMaster: (id) =>
-      update((p) => ({
-        ...p,
-        channelsMaster: p.channelsMaster.filter((c) => c.id !== id),
-      })),
+      update((p) => {
+        if (liveRef.current) sbDeleteChannel(id);
+        return { ...p, channelsMaster: p.channelsMaster.filter((c) => c.id !== id) };
+      }),
 
     addTask: (task) =>
       update((p) => ({
@@ -347,25 +498,26 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
       })),
 
     addCollegeDeal: (deal) =>
-      update((p) => ({
-        ...p,
-        collegeDeals: [
-          { ...deal, id: uid("cd"), lastUpdated: "2026-12-28" },
-          ...p.collegeDeals,
-        ],
-      })),
+      update((p) => {
+        const row = { ...deal, id: uid("cd"), lastUpdated: new Date().toISOString().slice(0, 10) };
+        if (liveRef.current) sbUpsertRow("college_deals", row);
+        return { ...p, collegeDeals: [row, ...p.collegeDeals] };
+      }),
     updateCollegeDeal: (id, patch) =>
       update((p) => ({
         ...p,
-        collegeDeals: p.collegeDeals.map((d) =>
-          d.id === id ? { ...d, ...patch, lastUpdated: "2026-12-28" } : d
-        ),
+        collegeDeals: p.collegeDeals.map((d) => {
+          if (d.id !== id) return d;
+          const next = { ...d, ...patch, lastUpdated: new Date().toISOString().slice(0, 10) };
+          if (liveRef.current) sbUpsertRow("college_deals", next);
+          return next;
+        }),
       })),
     deleteCollegeDeal: (id) =>
-      update((p) => ({
-        ...p,
-        collegeDeals: p.collegeDeals.filter((d) => d.id !== id),
-      })),
+      update((p) => {
+        if (liveRef.current) sbDeleteRow("college_deals", id);
+        return { ...p, collegeDeals: p.collegeDeals.filter((d) => d.id !== id) };
+      }),
     logCollegeActivity: (dealId, activity, nextFollowUpDate, autoStage) =>
       update((p) => ({
         ...p,
@@ -376,7 +528,7 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
             id: uid("act"),
             actorId: p.activeUserId,
           };
-          return {
+          const next = {
             ...d,
             activities: [newAct, ...(d.activities ?? [])],
             lastContactedDate: activity.date,
@@ -384,6 +536,8 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
             ...(nextFollowUpDate ? { nextFollowUpDate } : {}),
             ...(autoStage ? { stage: autoStage } : {}),
           };
+          if (liveRef.current) sbUpsertRow("college_deals", next);
+          return next;
         }),
       })),
     moveCollegeDealStage: (id, stage) =>
