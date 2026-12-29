@@ -32,6 +32,7 @@ import {
   Database,
 } from "lucide-react";
 import { useThrive } from "@/lib/data/store";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 import { cn, formatShortDate, MONTH_SHORT } from "@/lib/utils";
 import { Avatar } from "@/components/ui/glass";
 import { SPRING_SNAPPY, GlassModal } from "@/components/motion/primitives";
@@ -70,10 +71,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     activeUser,
     setActiveUser,
     canViewFinancials,
+    hydrated,
+    authChecked,
     syncStatus,
     authEmail,
     signOut,
   } = useThrive();
+  const isLoginRoute = pathname === "/login";
+  const supabaseConfigured = getSupabaseConfig().isConfigured;
+
+  // Client-side safety net: never show the workspace when signed out
+  React.useEffect(() => {
+    if (!isLoginRoute && supabaseConfigured && hydrated && authChecked && !authEmail) {
+      router.replace("/login");
+    }
+  }, [isLoginRoute, supabaseConfigured, hydrated, authChecked, authEmail, router]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -355,13 +367,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
-  const isLoginRoute = pathname === "/login";
-
   return (
     <LazyMotion features={loadMotionFeatures} strict>
     <MotionConfig reducedMotion="user">
       {isLoginRoute ? (
         <main className="min-h-screen w-full bg-[#F7F5EF]">{children}</main>
+      ) : supabaseConfigured && (!authChecked || !authEmail) ? (
+        <div className="flex min-h-screen w-full flex-col items-center justify-center bg-[#F7F5EF]">
+          <ThriveBarsLogo />
+          <p className="mt-3 text-[12.5px] font-medium text-[#75847B]">
+            {authChecked ? "Redirecting to sign in..." : "Checking session..."}
+          </p>
+        </div>
       ) : (
       <>
       <div className="relative flex min-h-screen bg-[#F7F5EF]">

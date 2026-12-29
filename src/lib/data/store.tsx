@@ -102,6 +102,7 @@ interface ThriveContextValue {
   canViewFinancials: boolean;
   isAdmin: boolean;
   hydrated: boolean;
+  authChecked: boolean;
   syncStatus: SyncStatus;
   authEmail: string | null;
   signOut: () => Promise<void>;
@@ -191,6 +192,7 @@ const ThriveContext = createContext<ThriveContextValue | null>(null);
 export function ThriveProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<ThriveStoreData>(INITIAL_STORE_DATA);
   const [hydrated, setHydrated] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("local");
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const liveRef = useRef(false);
@@ -232,6 +234,7 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
     async (syncApi: SyncApi, userId: string, email: string | null) => {
       if (!mountedRef.current) return;
       setAuthEmailState(email);
+      setAuthChecked(true);
 
       // Deduplicate concurrent/repeated INITIAL_SESSION + SIGNED_IN + getUser calls
       if (syncedUserIdRef.current === userId || syncInFlightRef.current === userId) {
@@ -279,6 +282,7 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
 
       if (knownUser?.id) {
         setAuthEmailState(knownUser.email ?? null);
+        setAuthChecked(true);
       }
 
       if (attachPromiseRef.current) {
@@ -345,6 +349,7 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
             if (mountedRef.current) {
               setAuthEmailState(null);
               setSyncStatus("local");
+              setAuthChecked(true);
             }
             return;
           }
@@ -360,15 +365,22 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
             } catch {
               // ignore cleanup errors
             }
-            if (mountedRef.current) clearLocalWorkspace();
+            if (mountedRef.current) {
+              clearLocalWorkspace();
+              setAuthChecked(true);
+            }
             return;
           }
 
           if (mountedRef.current) {
+            setAuthChecked(true);
             await syncForUser(syncApi, user.id, user.email ?? null);
           }
         } catch {
-          if (mountedRef.current) setSyncStatus("local");
+          if (mountedRef.current) {
+            setSyncStatus("local");
+            setAuthChecked(true);
+          }
         }
       })().finally(() => {
         attachPromiseRef.current = null;
@@ -418,6 +430,8 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
       //    Signed-out visitors avoid downloading ~140KB of supabase-js and skip all network calls.
       if (getSupabaseConfig().isConfigured && hasSupabaseAuthCookie()) {
         void attachSupabase();
+      } else {
+        setAuthChecked(true);
       }
     });
 
@@ -554,6 +568,7 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
       canViewFinancials,
       isAdmin,
       hydrated,
+      authChecked,
       syncStatus,
       authEmail,
       signOut,
@@ -1038,7 +1053,7 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
         socialContent: p.socialContent.filter((s) => s.id !== id),
       })),
     }),
-    [data, activeUser, canViewFinancials, isAdmin, hydrated, syncStatus, authEmail, signOut, refreshAuth, update]
+    [data, activeUser, canViewFinancials, isAdmin, hydrated, authChecked, syncStatus, authEmail, signOut, refreshAuth, update]
   );
 
   return <ThriveContext.Provider value={value}>{children}</ThriveContext.Provider>;

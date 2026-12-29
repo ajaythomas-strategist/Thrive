@@ -92,12 +92,30 @@ begin
 end;
 $$;
 
+-- Backfill any auth.users created before the trigger existed
+insert into public.profiles (
+  id, email, name, role, title, avatar_initials, avatar_color, segments, can_view_financials, active
+)
+select
+  u.id::text,
+  u.email,
+  coalesce(u.raw_user_meta_data ->> 'name', split_part(u.email, '@', 1)),
+  case when lower(u.email) = 'ajay.thestrategist@gmail.com' then 'admin' else 'member' end,
+  case when lower(u.email) = 'ajay.thestrategist@gmail.com' then 'Workspace Admin' else 'Team Member' end,
+  upper(left(regexp_replace(coalesce(u.raw_user_meta_data ->> 'name', u.email), '[^a-zA-Z]', '', 'g'), 2)),
+  case when lower(u.email) = 'ajay.thestrategist@gmail.com' then '#174C3C' else '#268C83' end,
+  '["work","colleges","courses","projects","corporate","marketing"]'::jsonb,
+  case when lower(u.email) = 'ajay.thestrategist@gmail.com' then true else false end,
+  true
+from auth.users u
+on conflict (id) do nothing;
+
 -- Ensure any existing admin always has full access to all segments and financials
 update public.profiles
 set
   segments = '["work","colleges","courses","projects","corporate","marketing"]'::jsonb,
   can_view_financials = true
-where role = 'admin';
+where role = 'admin' or lower(email) = 'ajay.thestrategist@gmail.com';
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
