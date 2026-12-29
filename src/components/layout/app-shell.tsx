@@ -354,9 +354,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
+  const isLoginRoute = pathname === "/login";
+
   return (
     <LazyMotion features={loadMotionFeatures} strict>
     <MotionConfig reducedMotion="user">
+      {isLoginRoute ? (
+        <main className="min-h-screen w-full bg-[#F7F5EF]">{children}</main>
+      ) : (
+      <>
       <div className="relative flex min-h-screen bg-[#F7F5EF]">
         {/* Deep Forest Green Desktop Sidebar — Fixed Full Height */}
         <aside className="forest-sidebar fixed inset-y-0 left-0 z-30 hidden w-[244px] lg:block">
@@ -701,6 +707,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </GlassModal>
+      </>
+      )}
 
       <Toaster position="bottom-right" richColors />
     </MotionConfig>
