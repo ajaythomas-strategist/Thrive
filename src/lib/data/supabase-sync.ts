@@ -156,7 +156,7 @@ async function _loadAllFromSupabase(): Promise<{
     };
   }
 
-  if (coursesRes.data && coursesRes.data.length > 0) {
+  if (!coursesRes.error && coursesRes.data) {
     patch.coursesMaster = (coursesRes.data as Record<string, unknown>[]).map((c) => ({
       id: String(c.id),
       name: String(c.name),
@@ -169,7 +169,7 @@ async function _loadAllFromSupabase(): Promise<{
     }));
   }
 
-  if (deptsRes.data && deptsRes.data.length > 0) {
+  if (!deptsRes.error && deptsRes.data) {
     patch.departmentsMaster = (deptsRes.data as Record<string, unknown>[]).map((d) => ({
       id: String(d.id),
       name: String(d.name),
@@ -178,7 +178,7 @@ async function _loadAllFromSupabase(): Promise<{
     }));
   }
 
-  if (channelsRes.data && channelsRes.data.length > 0) {
+  if (!channelsRes.error && channelsRes.data) {
     patch.channelsMaster = (channelsRes.data as Record<string, unknown>[]).map((ch) => ({
       id: String(ch.id),
       name: String(ch.name),

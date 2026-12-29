@@ -110,7 +110,7 @@ interface ThriveContextValue {
   // User / settings / masters
   setActiveUser: (userId: string) => void;
   updateSettings: (patch: Partial<WorkspaceSettings>) => void;
-  resetDemoData: () => void;
+  resetDemoData: (options?: { includeMasters?: boolean }) => void;
   toggleMemberFinancialAccess: (memberId: string) => void;
   updateMemberRole: (memberId: string, role: "admin" | "member") => void;
   updateTeamMember: (memberId: string, patch: Partial<TeamMember>) => void;
@@ -580,12 +580,35 @@ export function ThriveProvider({ children }: { children: React.ReactNode }) {
           if (liveRef.current) syncApiRef.current?.sbSyncSettings(next);
           return { ...p, settings: next };
         }),
-      resetDemoData: () => {
-        setData(INITIAL_STORE_DATA);
-        try {
-          window.localStorage.removeItem(STORAGE_KEY);
-        } catch {}
-      },
+      resetDemoData: (options) =>
+        update((p) => {
+          const includeMasters = Boolean(options?.includeMasters);
+          if (includeMasters && liveRef.current && syncApiRef.current) {
+            p.coursesMaster.forEach((c) => syncApiRef.current?.sbDeleteCourse(c.id));
+            p.departmentsMaster.forEach((d) => syncApiRef.current?.sbDeleteDept(d.id));
+            p.channelsMaster.forEach((ch) => syncApiRef.current?.sbDeleteChannel(ch.id));
+          }
+          // Never restore dummy/default seed data and never wipe Team / Settings / Active User
+          return {
+            ...p,
+            ...(includeMasters
+              ? { coursesMaster: [], departmentsMaster: [], channelsMaster: [] }
+              : {}),
+            internalProjects: [],
+            tasks: [],
+            calendarEvents: [],
+            collegeDeals: [],
+            collegeBatches: [],
+            yoyRenewals: [],
+            courseBatches: [],
+            courseLeads: [],
+            clientProjects: [],
+            corporateDeals: [],
+            financialEntries: [],
+            campaigns: [],
+            socialContent: [],
+          };
+        }),
       toggleMemberFinancialAccess: (memberId) =>
         update((p) => ({
           ...p,

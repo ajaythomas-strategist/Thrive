@@ -9,12 +9,13 @@ import {
   Plus,
   Trash2,
   RotateCcw,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useThrive } from "@/lib/data/store";
 import type { ChannelMaster, CourseMaster, CurrencyCode } from "@/types/domain";
 import { CURRENCY_OPTIONS, formatMoney } from "@/lib/utils";
-import { AnimatedTabs, PageShell } from "@/components/motion/primitives";
+import { AnimatedTabs, GlassModal, PageShell } from "@/components/motion/primitives";
 import {
   Badge,
   Button,
@@ -31,6 +32,7 @@ export default function SettingsPage() {
   const [tab, setTab] = useState<SettingsTab>("general");
   const {
     data,
+    isAdmin,
     updateSettings,
     resetDemoData,
     addCourseMaster,
@@ -41,6 +43,9 @@ export default function SettingsPage() {
     addChannelMaster,
     deleteChannelMaster,
   } = useThrive();
+
+  const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [clearMasters, setClearMasters] = useState(false);
 
   // Course Master form
   const [cName, setCName] = useState("");
@@ -65,9 +70,10 @@ export default function SettingsPage() {
           <Button
             variant="secondary"
             size="sm"
+            disabled={!isAdmin}
             onClick={() => {
-              resetDemoData();
-              toast.success("Workspace data cleared");
+              setClearMasters(false);
+              setClearModalOpen(true);
             }}
           >
             <RotateCcw className="h-4 w-4" />
@@ -75,6 +81,64 @@ export default function SettingsPage() {
           </Button>
         }
       />
+
+      <GlassModal
+        open={clearModalOpen}
+        onClose={() => setClearModalOpen(false)}
+        title="Clear Workspace Data"
+        subtitle="Empties records without restoring default dummy data"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-xl border border-[#F0D7D7] bg-[#F8ECEC] p-3.5 text-[12.5px] text-[#7D3636]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B85C5C]" />
+            <div className="space-y-1">
+              <p className="font-semibold">This permanently deletes all records from your workspace.</p>
+              <p className="text-[12px] text-[#944444]">
+                Clears Projects, Tasks, Calendar blocks, Colleges, Batches, YoY Renewals, Courses, Client Projects, Corporate, Financials, Campaigns &amp; Social Posts. Your <strong>Team, Admin access, Settings &amp; Currency</strong> are kept safe.
+              </p>
+            </div>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#E8E5DA] bg-white p-3 text-[12.5px] font-medium text-[#1E2C27]">
+            <input
+              type="checkbox"
+              checked={clearMasters}
+              onChange={(e) => setClearMasters(e.target.checked)}
+              className="h-4 w-4 accent-[#B85C5C]"
+            />
+            <span>Also clear Course, Department &amp; Channel Masters</span>
+          </label>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setClearModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                resetDemoData({ includeMasters: clearMasters });
+                setClearModalOpen(false);
+                toast.success(
+                  clearMasters
+                    ? "All records and masters cleared"
+                    : "All workspace records cleared"
+                );
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
+              Clear Data
+            </Button>
+          </div>
+        </div>
+      </GlassModal>
 
       <AnimatedTabs<SettingsTab>
         layoutId="settings-tabs"
